@@ -1,53 +1,32 @@
 # Как проверить на iPhone БЕЗ Mac
 
-Честно: собрать настоящий `.ipa` можно только компилятором iOS (Xcode) — он существует
-только на macOS. На Windows это физически невозможно, поэтому вот три реальных пути.
+`.ipa` компилируется только iOS SDK (Xcode на macOS), поэтому сборка идёт
+в облаке на GitHub Actions. Репозиторий: https://github.com/larililarila/TelegramMod
 
-## Путь 1 — прямо сейчас: веб-демо на iPhone (0 минут)
+## 1. Облачная сборка IPA (уже настроена)
 
-Я создал `web/index.html` — демо мода с теми же функциями (Ghost Mode, Жидкое стекло).
+Workflow `.github/workflows/build-ipa.yml`:
+1. GitHub → репозиторий → вкладка **Actions**.
+2. **Build IPA (cloud Mac)** → **Run workflow** (или просто пуш в `main`).
+3. После успешной сборки скачай артефакт **TelegramMod-unsigned-ipa**
+   (или возьми IPA из GitHub Release, если он опубликован).
 
-1. Запусти на ПК простой сервер (нужен Node.js):
-   ```bash
-   cd TelegramMod/web
-   npx serve -l 8080
-   # или: python -m http.server 8080
-   ```
-2. iPhone и ПК в одной Wi-Fi сети. Открой на iPhone Safari:
-   `http://<IP-ПК>:8080` (IP ПК: `ipconfig` → IPv4)
-3. Safari → «Поделиться» → **«На экран Домой»** — приложение откроется на весь экран.
-4. В ⚙️ проверь: Ghost Mode (3 переключателя) и Жидкое стекло (ползунки размытия и прозрачности).
+## 2. Подпись и установка с Windows
 
-## Путь 2 — установить готовый открытый мод IPA через Windows
+Неподписанный `.ipa` не установится на обычный iPhone. Подписать своим Apple ID:
 
-Уже есть открытые Telegram-моды на iOS с Ghost Mode и подобными функциями,
-которые публикуют готовые `.ipa` в своих GitHub Releases:
+1. Установи **iTunes** (Microsoft Store) и **Sideloadly** (https://sideloadly.io).
+2. Подключи iPhone по USB, перетащи `TelegramMod-unsigned.ipa` в Sideloadly.
+3. Введи свой Apple ID (бесплатный аккаунт подписывает на 7 дней) → Start.
+4. iPhone: Настройки → Основные → VPN и управление устройством →
+   доверься профилю разработчика.
 
-- AyuGram for iOS (mapix3/AyuGram-iOS)
-- Ghostgram (ichmagmaus111/ghostgram)
-- VoidGram (neosay-dev/VoidGram)
+## 3. Веб-демо прямо сейчас (без сборки)
 
-Установка с Windows без Mac:
+```bash
+cd web
+npx serve -l 8080     # или: python -m http.server 8080
+```
 
-1. Скачай `.ipa` из раздела **Releases** на GitHub.
-2. Установи **Sideloadly** (Windows) с https://sideloadly.io и iTunes из Microsoft Store.
-3. Подключи iPhone по USB, перетащи `.ipa` в Sideloadly,
-   введи свой Apple ID (бесплатный подписывает на 7 дней) → Start.
-4. iPhone: Настройки → Основные → VPN и управление устройством → доверься профилю.
-
-Это проверенный способ ставить `.ipa` без Mac.
-
-## Путь 3 — собрать свой IPA в облаке GitHub Actions
-
-В репозитории уже лежит `.github/workflows/build-ipa.yml` — он собирает `.ipa`
-на бесплатном macOS-раннере GitHub:
-
-1. Залей проект на GitHub (публичный репозиторий).
-2. Вкладка **Actions** → **Build IPA (cloud Mac)** → **Run workflow**.
-3. Когда сборка закончится, скачай `TelegramMod-unsigned-ipa` из артефактов.
-4. Неподписанный `.ipa` подпиши в Sideloadly (Путь 2, шаги 2–4).
-
-> Замечание: полноценный мод Telegram должен быть собран поверх официального
-> Telegram-iOS/TDLib (сложная сборка через Bazel). Воркфлоу заточен под обычный
-> Xcode-проект. Для реального Telegram-мода проще начать с готового открытого
-> мода (Путь 2) или форка Ghostgram/AyuGram-iOS.
+iPhone в той же Wi-Fi сети: Safari → `http://<IP-ПК>:8080` → «Поделиться» →
+«На экран Домой». Все функции мода (Ghost Mode, Жидкое стекло) доступны в ⚙️.
