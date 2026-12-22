@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.w3.org/TR/2015/DTD-property-list-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>method</key>
+    <string>development</string>
+    <key>teamId</key>
+    <string></key>
+    <key>signingStyle</key>
+    <string>manual</string>
+    <key>profileName</key>
+    <string></key>
+</dict>
+</plist>

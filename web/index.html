@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>TelegramMod — демо</title>
+<style>
+  :root {
+    --bg: #0e1621;
+    --panel: #17212b;
+    --bubble-in: #182533;
+    --bubble-out: #2b5278;
+    --accent: #64b5ef;
+    --text: #eef3f8;
+    --sub: #708499;
+    --glass-blur: 18px;
+    --glass-alpha: 0.55;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+    position: relative;
+  }
+  /* Фоновое «живое» градиентное пятно, чтобы стекло было видно */
+  .backdrop {
+    position: fixed; inset: -20%;
+    background:
+      radial-gradient(40% 35% at 20% 25%, rgba(100,181,239,.45), transparent 70%),
+      radial-gradient(35% 40% at 80% 70%, rgba(168,85,247,.35), transparent 70%),
+      radial-gradient(30% 30% at 60% 15%, rgba(34,197,94,.28), transparent 70%);
+    filter: blur(40px);
+    z-index: -1;
+  }
+
+  header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 14px 16px;
+    padding-top: max(14px, env(safe-area-inset-top));
+    border-bottom: 1px solid rgba(255,255,255,.07);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    background: rgba(23,33,43,.6);
+  }
+  header .avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: linear-gradient(135deg, #64b5ef, #a855f7);
+    display: grid; place-items: center; font-weight: 700; font-size: 16px;
+  }
+  header .title { font-weight: 600; font-size: 16px; }
+  header .sub { font-size: 12px; color: var(--sub); }
+  header .badge {
+    margin-left: auto; font-size: 11px; padding: 4px 8px; border-radius: 999px;
+    background: rgba(100,181,239,.15); color: var(--accent);
+    border: 1px solid rgba(100,181,239,.3);
+    display: none;
+  }
+  header .badge.on { display: block; }
+
+  .chat {
+    flex: 1; overflow-y: auto; padding: 16px 12px 140px;
+    display: flex; flex-direction: column; gap: 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .msg {
+    max-width: 78%;
+    padding: 9px 12px;
+    border-radius: 14px;
+    font-size: 15px; line-height: 1.35;
+    position: relative;
+    animation: pop .18s ease-out;
+  }
+  @keyframes pop { from { transform: scale(.96); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+  .msg.in  { align-self: flex-start; background: var(--bubble-in); border-bottom-left-radius: 4px; }
+  .msg.out { align-self: flex-end; background: var(--bubble-out); border-bottom-right-radius: 4px; }
+  .msg .meta { display: block; font-size: 10.5px; color: rgba(255,255,255,.5); text-align: right; margin-top: 3px; }
+  .msg .ticks { color: var(--accent); }
+  .msg.deleted { opacity: .55; font-style: italic; }
+  .msg.deleted .txt::before { content: "🗑 "; }
+
+  /* ===== ЖИДКОЕ СТЕКЛО ===== */
+  body.glass .msg {
+    background: rgba(24,37,51, var(--glass-alpha));
+    backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 8px 24px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  body.glass .msg.out {
+    background: rgba(43,82,120, var(--glass-alpha));
+  }
+  body.glass .composer,
+  body.glass .sheet-inner {
+    backdrop-filter: blur(24px) saturate(170%);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    background: rgba(23,33,43,.5);
+    border: 1px solid rgba(255,255,255,.1);
+  }
+
+  .composer {
+    position: fixed; left: 8px; right: 8px; bottom: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    display: flex; gap: 8px; align-items: center;
+    padding: 8px;
+    border-radius: 20px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,.06);
+  }
+  .composer input {
+    flex: 1; border: 0; outline: 0; background: transparent;
+    color: var(--text); font-size: 15px; padding: 8px;
+  }
+  .composer input::placeholder { color: var(--sub); }
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 50%; border: 0;
+    background: rgba(100,181,239,.15); color: var(--accent);
+    font-size: 18px; display: grid; place-items: center; cursor: pointer;
+  }
+  .icon-btn:active { transform: scale(.92); }
+
+  /* ===== ПАНЕЛЬ НАСТРОЕК ===== */
+  .sheet {
+    position: fixed; inset: 0; z-index: 20;
+    display: none; align-items: flex-end;
+    background: rgba(0,0,0,.45);
+  }
+  .sheet.open { display: flex; }
+  .sheet-inner {
+    width: 100%;
+    background: var(--panel);
+    border-radius: 22px 22px 0 0;
+    padding: 10px 16px calc(24px + env(safe-area-inset-bottom));
+    animation: slideUp .22s ease-out;
+  }
+  @keyframes slideUp { from { transform: translateY(40px); opacity: .6 } to { transform: none; opacity: 1 } }
+  .grabber { width: 40px; height: 4px; border-radius: 999px; background: rgba(255,255,255,.2); margin: 6px auto 14px; }
+  .sheet h2 { font-size: 17px; margin: 0 0 4px; }
+  .sheet h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--sub); margin: 18px 0 8px; font-weight: 600; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 4px; gap: 12px;
+  }
+  .row .label { font-size: 15px; }
+  .row .hint { font-size: 12px; color: var(--sub); margin-top: 2px; }
+  .switch {
+    width: 50px; height: 30px; border-radius: 999px; background: #3a4a5b;
+    position: relative; transition: background .18s; flex: none; cursor: pointer; border: 0;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px;
+    width: 24px; height: 24px; border-radius: 50%; background: #fff;
+    transition: transform .18s;
+  }
+  .switch.on { background: #34c759; }
+  .switch.on::after { transform: translateX(20px); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .slider-row { padding: 4px 4px 10px; }
+  .slider-row label { font-size: 13px; color: var(--sub); display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .warn { font-size: 12px; color: #fbbf6b; background: rgba(251,191,107,.08); border: 1px solid rgba(251,191,107,.25); border-radius: 12px; padding: 10px 12px; margin-top: 14px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+
+<header>
+  <div class="avatar">T</div>
+  <div>
+    <div class="title">TelegramMod</div>
+    <div class="sub" id="presence">в сети</div>
+  </div>
+  <div class="badge" id="ghostBadge">👻 призрак</div>
+</header>
+
+<main class="chat" id="chat"></main>
+
+<div class="composer">
+  <button class="icon-btn" onclick="openSettings()" aria-label="Настройки">⚙️</button>
+  <input id="input" placeholder="Сообщение..." autocomplete="off"
+         onkeydown="if(event.key==='Enter'){send()}">
+  <button class="icon-btn" onclick="send()" aria-label="Отправить">➤</button>
+</div>
+
+<div class="sheet" id="sheet" onclick="if(event.target===this) closeSettings()">
+  <div class="sheet-inner">
+    <div class="grabber"></div>
+    <h2>Настройки</h2>
+
+    <h3>👻 Призрачный режим</h3>
+    <div class="row">
+      <div><div class="label">Скрыть онлайн-статус</div>
+        <div class="hint">Вы «не в сети», даже когда читаете</div></div>
+      <button class="switch" id="swOnline" onclick="toggle('online')"></button>
+    </div>
+    <div class="row">
+      <div><div class="label">Не отправлять галочки</div>
+        <div class="hint">Сообщения не помечаются прочитанными</div></div>
+      <button class="switch" id="swReceipts" onclick="toggle('receipts')"></button>
+    </div>
+    <div class="row">
+      <div><div class="label">Показывать удалённые</div>
+        <div class="hint">Удалённые собеседником сообщения остаются</div></div>
+      <button class="switch" id="swDeleted" onclick="toggle('deleted')"></button>
+    </div>
+
+    <h3>🫧 Жидкое стекло</h3>
+    <div class="row">
+      <div><div class="label">Эффект стекла</div>
+        <div class="hint">Прозрачные пузыри с размытием</div></div>
+      <button class="switch on" id="swGlass" onclick="toggle('glass')"></button>
+    </div>
+    <div class="slider-row">
+      <label>Размытость <span id="blurVal">18 px</span></label>
+      <input type="range" min="0" max="40" value="18" oninput="setBlur(this.value)">
+    </div>
+    <div class="slider-row">
+      <label>Прозрачность <span id="alphaVal">55%</span></label>
+      <input type="range" min="20" max="95" value="55" oninput="setAlpha(this.value)">
+    </div>
+
+    <div class="warn">Демо для проверки интерфейса на iPhone. Настоящий Ghost Mode в Telegram может нарушать условия использования сервиса.</div>
+  </div>
+</div>
+
+<script>
+// ===== Состояние =====
+const S = { online: false, receipts: false, deleted: false, glass: true };
+
+// Загрузка сохранённых настроек
+try { Object.assign(S, JSON.parse(localStorage.getItem("tgmod") || "{}")); } catch {}
+
+const $ = id => document.getElementById(id);
+const chat = $("chat");
+
+const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function bubble(text, dir, opts = {}) {
+  const el = document.createElement("div");
+  el.className = `msg ${dir}${opts.deleted ? " deleted" : ""}`;
+  el.innerHTML = `<span class="txt"></span>
+    <span class="meta">${now()}${dir === "out" ? ' <span class="ticks">' + (S.receipts ? "✓✓" : "✓") + "</span>" : ""}</span>`;
+  el.querySelector(".txt").textContent = text;
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+  return el;
+}
+
+// ===== Действия =====
+function toggle(key) {
+  S[key] = !S[key];
+  apply();
+}
+
+function apply() {
+  localStorage.setItem("tgmod", JSON.stringify(S));
+
+  document.body.classList.toggle("glass", S.glass);
+  $("swOnline").classList.toggle("on", S.online);
+  $("swReceipts").classList.toggle("on", S.receipts);
+  $("swDeleted").classList.toggle("on", S.deleted);
+  $("swGlass").classList.toggle("on", S.glass);
+
+  // Статус присутствия
+  $("presence").textContent = S.online ? "не в сети" : "в сети";
+  const ghostOn = S.online || S.receipts;
+  $("ghostBadge").classList.toggle("on", ghostOn);
+
+  // Показывать/скрывать удалённые
+  document.querySelectorAll(".msg.deleted").forEach(el => {
+    el.style.display = S.deleted ? "" : "none";
+  });
+}
+
+function setBlur(v) {
+  document.documentElement.style.setProperty("--glass-blur", v + "px");
+  $("blurVal").textContent = v + " px";
+}
+function setAlpha(v) {
+  document.documentElement.style.setProperty("--glass-alpha", v / 100);
+  $("alphaVal").textContent = v + "%";
+}
+
+function send() {
+  const inp = $("input");
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = "";
+  bubble(text, "out");
+
+  // Демо-ответ и демо-удаление
+  setTimeout(() => bubble("Принято! Ghost Mode: " + (S.online || S.receipts ? "включён 👻" : "выключен"), "in"), 700);
+  if (Math.random() < 0.5) {
+    setTimeout(() => {
+      const del = bubble("Это сообщение собеседник удалит…", "in");
+      setTimeout(() => {
+        del.classList.add("deleted");
+        del.querySelector(".txt").textContent = "Это сообщение было удалено";
+        del.style.display = S.deleted ? "" : "none";
+      }, 2500);
+    }, 1400);
+  }
+}
+
+function openSettings() { $("sheet").classList.add("open"); }
+function closeSettings() { $("sheet").classList.remove("open"); }
+
+// ===== Стартовые сообщения =====
+bubble("Привет! Это демо мода TelegramMod 👋", "in");
+bubble("Открой ⚙️ и попробуй Ghost Mode и Жидкое стекло", "in");
+bubble("Работает и на iPhone, и на ПК", "out");
+apply();
+</script>
+</body>
+</html>

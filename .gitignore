@@ -1,0 +1,24 @@
+# Xcode (проект генерируется XcodeGen в CI)
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+
+# Build products
+*.ipa
+Payload/
+*.app.dSYM/
+*.xcarchive
+
+# Swift Packages
+.packages/
+.swiftpm/
+
+# User specific
+*.pbxuser
+*.xccheckout
+xcuserdata/
+
+# Local
+/user-data/
+.DS_Store
