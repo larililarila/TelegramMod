@@ -1,11 +1,11 @@
 name: Build IPA (cloud Mac)
 
 # Собирает .ipa на бесплатном macOS-раннере GitHub Actions.
-# Запуск: вручную (Actions -> Build IPA (cloud Mac) -> Run workflow) или при пуше в main.
+# Запуск: вручную (Actions -> Build IPA (cloud Mac) -> Run workflow) или при пуше тега.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    tags: ["v*"]
 
 jobs:
   build:
