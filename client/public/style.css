@@ -55,6 +55,12 @@ input { font-family: inherit; }
   background: rgba(251,191,107,.08); border: 1px solid rgba(251,191,107,.25);
   border-radius: 12px; padding: 10px 12px;
 }
+.server-row { display: flex; gap: 8px; margin-top: 14px; }
+.field.small { padding: 10px 12px; font-size: 14px; flex: 1; }
+.btn-small {
+  border: 0; border-radius: 12px; padding: 10px 16px;
+  background: var(--card2); color: var(--text); font-weight: 600;
+}
 
 /* ================= ОБЩЕЕ ================= */
 #app { height: 100%; }

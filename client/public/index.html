@@ -39,6 +39,12 @@
     </div>
 
     <p id="loginError" class="login-error"></p>
+
+    <div id="serverRow" class="server-row hidden">
+      <input id="serverInput" class="field small" placeholder="http://192.168.0.143:8090">
+      <button id="serverSave" class="btn-small">OK</button>
+    </div>
+
     <p id="apiWarn" class="login-warn hidden">
       Не настроены TELEGRAM_API_ID / TELEGRAM_API_HASH.<br>
       Возьми их на my.telegram.org и впиши в <b>client/.env</b> (см. README).

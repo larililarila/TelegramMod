@@ -5,11 +5,18 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
 ));
 
+// адрес сервера клиента (если интерфейс открыт не с него, например с GitHub Pages)
+let API_BASE = (localStorage.getItem('serverUrl') || '').replace(/\/+$/, '');
+
 const api = async (path, opts) => {
-  const r = await fetch(path, opts
-    ? { headers: { 'Content-Type': 'application/json' }, ...opts }
-    : undefined);
-  return r.json();
+  try {
+    const r = await fetch(API_BASE + path, opts
+      ? { headers: { 'Content-Type': 'application/json' }, ...opts }
+      : undefined);
+    return await r.json();
+  } catch {
+    return { error: 'server_unreachable' };
+  }
 };
 
 const state = {
@@ -45,7 +52,7 @@ function fmtTime(ms) {
 }
 function avatarHTML(id, name, cls = '') {
   const img = id
-    ? `<img src="/api/avatar/${encodeURIComponent(id)}" alt="" loading="lazy" onerror="this.remove()">`
+    ? `<img src="${API_BASE}/api/avatar/${encodeURIComponent(id)}" alt="" loading="lazy" onerror="this.remove()">`
     : '';
   return `<div class="avatar ${cls}" style="background:${avatarColor(name)}">${esc(initials(name))}${img}</div>`;
 }
@@ -171,7 +178,7 @@ async function openChat(chat) {
   state.peer = chat;
   $('chatView').classList.remove('hidden');
   $('chatTitle').textContent = chat.title;
-  $('chatAvatar').innerHTML = `${esc(initials(chat.title))}<img src="/api/avatar/${encodeURIComponent(chat.id)}" alt="" onerror="this.remove()">`;
+  $('chatAvatar').innerHTML = `${esc(initials(chat.title))}<img src="${API_BASE}/api/avatar/${encodeURIComponent(chat.id)}" alt="" onerror="this.remove()">`;
   $('chatAvatar').style.background = avatarColor(chat.title);
   $('chatStatus').textContent = 'Telegram';
   $('messages').innerHTML = '';
@@ -442,7 +449,7 @@ async function logout() {
 
 // ---------- события сервера ----------
 function connectEvents() {
-  const es = new EventSource('/api/events');
+  const es = new EventSource(API_BASE + '/api/events');
   es.addEventListener('message', (ev) => {
     try {
       const m = JSON.parse(ev.data);
@@ -469,7 +476,24 @@ function connectEvents() {
   applyTheme(localStorage.getItem('theme') || 'night');
   applyGlass(glassOn());
 
+  // поле адреса сервера, если интерфейс открыт не с сервера (например, с GitHub Pages)
+  const host = location.hostname;
+  const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(host);
+  const remote = location.protocol === 'file:' || (!isIp && host !== 'localhost' && host !== '127.0.0.1');
+  if (remote || API_BASE) {
+    $('serverRow').classList.remove('hidden');
+    $('serverInput').value = API_BASE;
+  }
+  $('serverSave').onclick = () => {
+    localStorage.setItem('serverUrl', $('serverInput').value.trim());
+    location.reload();
+  };
+
   const s = await api('/api/state');
+  if (s.error === 'server_unreachable') {
+    loginError('Сервер недоступен — укажи его адрес ниже');
+    return;
+  }
   state.settings = s.settings || state.settings;
   if (!s.apiConfigured) $('apiWarn').classList.remove('hidden');
   if (s.authorized) {
