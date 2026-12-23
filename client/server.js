@@ -12,7 +12,7 @@ const PORT = process.env.PORT || 8090;
 const API_ID = parseInt(process.env.TELEGRAM_API_ID || '0', 10);
 const API_HASH = process.env.TELEGRAM_API_HASH || '';
 
-const DATA = path.join(__dirname, 'data');
+const DATA = process.env.TGMOD_DATA || path.join(__dirname, 'data');
 fs.mkdirSync(DATA, { recursive: true });
 
 // ---------- мелкие хранилища ----------
