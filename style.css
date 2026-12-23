@@ -153,6 +153,8 @@ input { font-family: inherit; }
 .s-label { flex: 1; font-size: 16px; }
 .s-value { color: var(--sub); font-size: 15px; }
 .chev { color: #555; font-size: 20px; line-height: 1; }
+.sub-note { color: var(--sub); font-size: 13px; margin: 8px 24px; line-height: 1.5; }
+.s-label .row-sub { margin-top: 2px; }
 
 .subscreen {
   position: fixed; inset: 0; background: var(--bg); z-index: 35;

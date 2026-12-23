@@ -182,6 +182,7 @@ async function openChat(chat) {
   $('chatAvatar').style.background = avatarColor(chat.title);
   $('chatStatus').textContent = 'Telegram';
   $('messages').innerHTML = '';
+  resetGrouping();
   await loadMessages();
 }
 
@@ -190,21 +191,102 @@ async function loadMessages() {
   const r = await api('/api/messages?peer=' + encodeURIComponent(state.peer.id));
   if (r.error) return;
   $('messages').innerHTML = '';
+  resetGrouping();
   for (const m of r.messages || []) addMessage(m);
   $('messages').scrollTop = $('messages').scrollHeight;
 }
 
+// ---------- группировка сообщений ----------
+let lastDay = '';
+let lastSender = '';
+let lastMsgDate = 0;
+
+function resetGrouping() {
+  lastDay = '';
+  lastSender = '';
+  lastMsgDate = 0;
+}
+
+function dayLabel(unix) {
+  const d = new Date(unix * 1000);
+  const same = (a, b) => a.toDateString() === b.toDateString();
+  if (same(d, new Date())) return 'Сегодня';
+  if (same(d, new Date(Date.now() - 86400000))) return 'Вчера';
+  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function mediaHTML(m) {
+  const src = `${API_BASE}/api/media/${encodeURIComponent(m.peerId)}/${m.id}`;
+  switch (m.mediaType) {
+    case 'photo': return `<img class="m-photo" src="${src}" loading="lazy" alt="" onclick="window.open(this.src)">`;
+    case 'sticker': return `<img class="m-sticker" src="${src}" loading="lazy" alt="">`;
+    case 'sticker-anim': return '<div class="m-other">🎞 анимированный стикер</div>';
+    case 'video': return `<video class="m-video" src="${src}" controls preload="metadata"></video>`;
+    case 'voice':
+    case 'audio': return `<audio class="m-audio" src="${src}" controls preload="none"></audio>`;
+    case 'file': return `<a class="m-file" href="${src}" target="_blank" rel="noopener">📎 ${esc(m.fileName || 'файл')}</a>`;
+    case 'link': return '';
+    case 'geo': return '<div class="m-other">📍 геопозиция</div>';
+    case 'poll': return '<div class="m-other">📊 опрос</div>';
+    case 'contact': return '<div class="m-other">👤 контакт</div>';
+    default: return m.mediaType ? `<div class="m-other">📎 ${esc(m.mediaType)}</div>` : '';
+  }
+}
+
 function addMessage(m) {
   const box = $('messages');
+
+  if (m.service) {
+    const s = document.createElement('div');
+    s.className = 'service';
+    s.textContent = 'Служебное сообщение';
+    box.appendChild(s);
+    return;
+  }
+
+  // разделитель по датам
+  const day = m.date ? new Date(m.date * 1000).toDateString() : '';
+  if (day && day !== lastDay) {
+    const div = document.createElement('div');
+    div.className = 'date-divider';
+    div.textContent = dayLabel(m.date);
+    box.appendChild(div);
+    lastDay = day;
+    lastSender = '';
+  }
+
+  // группировка подряд идущих сообщений
+  const sender = m.outgoing ? 'me' : 'them';
+  const grouped = sender === lastSender && m.date - lastMsgDate < 300;
+  lastSender = sender;
+  lastMsgDate = m.date || 0;
+
   const el = document.createElement('div');
-  el.className = 'msg ' + (m.outgoing ? 'out' : 'in') + (m.deleted ? ' deleted' : '');
-  const txt = document.createElement('span');
-  txt.className = 'txt';
-  txt.textContent = m.text || '[медиа]';
+  el.className = 'msg ' + (m.outgoing ? 'out' : 'in') + (grouped ? ' grouped' : ' first') + (m.deleted ? ' deleted' : '');
+
+  const media = m.mediaType ? mediaHTML(m) : '';
+  if (media) {
+    const wrap = document.createElement('div');
+    wrap.className = 'm-media';
+    wrap.innerHTML = media;
+    el.appendChild(wrap);
+  }
+  if (m.text) {
+    const txt = document.createElement('span');
+    txt.className = 'txt';
+    txt.textContent = m.text;
+    el.appendChild(txt);
+  }
+  if (!media && !m.text) {
+    const txt = document.createElement('span');
+    txt.className = 'txt';
+    txt.textContent = '...';
+    el.appendChild(txt);
+  }
   const meta = document.createElement('span');
   meta.className = 'meta';
-  meta.textContent = fmtTime(m.date * 1000);
-  el.append(txt, meta);
+  meta.textContent = fmtTime(m.date * 1000) + (m.outgoing ? ' ✓' : '');
+  el.appendChild(meta);
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
 }
@@ -293,25 +375,25 @@ function renderSettings() {
       <div class="profile-phone">ID: ${esc(me.id || '')}</div>
     </div>
     <div class="settings-card">
-      ${rowStatic('#0a84ff', '✎', 'Добавить аккаунт')}
+      ${rowStatic('#0a84ff', '✎', 'Добавить аккаунт', '', 'addacc')}
     </div>
     <div class="settings-card">
-      ${rowStatic('#30d158', '📞', 'Недавние звонки')}
-      ${rowStatic('#5e5ce6', '👤', 'Контакты')}
-      ${rowStatic('#ff9f0a', '💻', 'Устройства')}
-      ${rowStatic('#64d2ff', '🗂', 'Папки с чатами')}
+      ${rowStatic('#30d158', '📞', 'Недавние звонки', '', 'calls')}
+      ${rowStatic('#5e5ce6', '👤', 'Контакты', '', 'contacts')}
+      ${rowStatic('#ff9f0a', '💻', 'Устройства', '', 'devices')}
+      ${rowStatic('#64d2ff', '🗂', 'Папки с чатами', '', 'folders')}
     </div>
     <div class="settings-card">
-      ${rowStatic('#ff453a', '🔔', 'Уведомления и звуки')}
-      ${rowStatic('#8e8e93', '🔒', 'Конфиденциальность')}
-      ${rowStatic('#30d158', '📦', 'Данные и память')}
+      ${rowStatic('#ff453a', '🔔', 'Уведомления и звуки', '', 'notif')}
+      ${rowStatic('#8e8e93', '🔒', 'Конфиденциальность', '', 'privacy')}
+      ${rowStatic('#30d158', '📦', 'Данные и память', '', 'data')}
       ${rowStatic('#32ade6', '🎨', 'Оформление', '', 'appearance')}
       ${rowStatic('#bf5af2', '👻', 'Призрачный режим', '', 'ghost')}
-      ${rowStatic('#ffd60a', '🔋', 'Энергосбережение', 'Вкл.')}
-      ${rowStatic('#bf5af2', '🌐', 'Язык', 'Русский')}
+      ${rowStatic('#ffd60a', '🔋', 'Энергосбережение', '', 'energy')}
+      ${rowStatic('#bf5af2', '🌐', 'Язык', 'Русский', 'lang')}
     </div>
     <div class="settings-card">
-      ${rowStatic('#5b8def', '⭐', 'Telegram Premium')}
+      ${rowStatic('#5b8def', '⭐', 'Telegram Premium', '', 'premium')}
     </div>
     <div class="settings-card">
       ${rowStatic('#ff453a', '🚪', 'Выйти из аккаунта', '', 'logout')}
@@ -323,14 +405,116 @@ function renderSettings() {
 }
 
 function handleSub(kind) {
-  if (kind === 'appearance') return openSub('Оформление', appearanceHTML(), bindAppearance);
-  if (kind === 'ghost') return openSub('Призрачный режим', ghostHTML(), bindGhost);
-  if (kind === 'logout') return logout();
-  if (kind === 'newchat') return openSub('Новое сообщение', contactsPickerHTML(), bindContactsPicker);
-  if (kind === 'contacts') return switchTab('contacts');
-  if (kind === 'calls') return switchTab('calls');
-  const titles = { notif: 'Уведомления и звуки', privacy: 'Конфиденциальность', data: 'Данные и память', devices: 'Устройства', folders: 'Папки с чатами', premium: 'Telegram Premium', addacc: 'Добавить аккаунт' };
-  openSub(titles[kind] || 'Раздел', `<div class="empty-hint">Раздел в разработке 🙌</div>`);
+  switch (kind) {
+    case 'appearance': return openSub('Оформление', appearanceHTML(), bindAppearance);
+    case 'ghost': return openSub('Призрачный режим', ghostHTML(), bindGhost);
+    case 'logout': return logout();
+    case 'newchat': return openSub('Новое сообщение', contactsPickerHTML(), bindContactsPicker);
+    case 'contacts': return switchTab('contacts');
+    case 'calls': return switchTab('calls');
+    case 'devices': openSub('Устройства', '<div class="empty-hint">Загрузка...</div>'); return loadDevices();
+    case 'folders': openSub('Папки с чатами', '<div class="empty-hint">Загрузка...</div>'); return loadFolders();
+    case 'data': openSub('Данные и память', '<div class="empty-hint">Загрузка...</div>'); return loadCache();
+    case 'notif': return openSub('Уведомления и звуки', notifHTML(), bindToggles);
+    case 'energy': return openSub('Энергосбережение', energyHTML(), bindToggles);
+    case 'lang': return openSub('Язык', langHTML());
+    case 'privacy': return openSub('Конфиденциальность', privacyHTML(), () => {
+      const el = $('subContent').querySelector('[data-sub2]');
+      if (el) el.onclick = () => handleSub('ghost');
+    });
+    case 'premium': return openSub('Telegram Premium', infoHTML('Подписка Premium оформляется в официальном приложении Telegram.'));
+    case 'addacc': return openSub('Добавить аккаунт', infoHTML('Поддержка нескольких аккаунтов появится позже.'));
+    default: return openSub('Раздел', '<div class="empty-hint">В разработке</div>');
+  }
+}
+
+// ---------- подэкраны настроек ----------
+const LS_DEFAULTS = { notifSound: '1', notifVibrate: '1', notifPreview: '1', energySave: '0' };
+function lsGet(key) { return localStorage.getItem(key) ?? LS_DEFAULTS[key] ?? '0'; }
+
+function switchRowKey(key, label) {
+  const on = lsGet(key) === '1';
+  return `<div class="settings-row"><div class="s-label">${esc(label)}</div><div class="switch ${on ? 'on' : ''}" data-key="${key}"></div></div>`;
+}
+
+function bindToggles() {
+  $('subContent').querySelectorAll('.switch[data-key]').forEach((sw) => {
+    sw.onclick = () => {
+      const on = lsGet(sw.dataset.key) !== '1';
+      localStorage.setItem(sw.dataset.key, on ? '1' : '0');
+      sw.classList.toggle('on', on);
+    };
+  });
+}
+
+function infoHTML(text) {
+  return `<div class="empty-hint">${esc(text)}</div>`;
+}
+
+function notifHTML() {
+  return `<div class="settings-card">
+    ${switchRowKey('notifSound', 'Звук')}
+    ${switchRowKey('notifVibrate', 'Вибрация')}
+    ${switchRowKey('notifPreview', 'Показывать текст сообщений')}
+  </div>`;
+}
+
+function energyHTML() {
+  return `<div class="settings-card">
+    ${switchRowKey('energySave', 'Энергосбережение')}
+  </div>
+  <p class="sub-note">Убирает анимации интерфейса.</p>`;
+}
+
+function langHTML() {
+  return `<div class="settings-card">
+    <div class="settings-row"><div class="s-label">Русский</div><span class="s-value">✓</span></div>
+    <div class="settings-row"><div class="s-label">English</div><span class="s-value" style="opacity:.5">скоро</span></div>
+  </div>`;
+}
+
+function privacyHTML() {
+  return `<div class="settings-card">
+    <div class="settings-row" data-sub2="ghost"><div class="s-icon" style="background:#bf5af2">👻</div><div class="s-label">Призрачный режим</div><span class="chev">›</span></div>
+  </div>
+  <div class="empty-hint">Остальные настройки приватности доступны в официальном клиенте Telegram.</div>`;
+}
+
+async function loadDevices() {
+  const r = await api('/api/devices');
+  const rows = (r.devices || []).map((d) => `
+    <div class="settings-row">
+      <div class="s-icon" style="background:${d.current ? '#30d158' : '#3a3a3c'}">${d.current ? '📱' : '💻'}</div>
+      <div class="s-label">${esc(d.app)}${d.current ? ' · это устройство' : ''}
+        <div class="row-sub">${esc([d.platform, d.ip, d.country].filter(Boolean).join(' · '))}</div>
+      </div>
+      <span class="s-value">${d.date ? new Date(d.date * 1000).toLocaleDateString('ru-RU') : ''}</span>
+    </div>`).join('');
+  $('subContent').innerHTML = `<div class="settings-card">${rows || '<div class="empty-hint">' + esc(r.error || 'Нет данных') + '</div>'}</div>`;
+}
+
+async function loadFolders() {
+  const r = await api('/api/folders');
+  const rows = (r.folders || []).map((f) => `
+    <div class="settings-row">
+      <div class="s-icon" style="background:#64d2ff">🗂</div>
+      <div class="s-label">${esc(f.title)}</div>
+      <span class="s-value">${f.count ? f.count + ' чатов' : ''}</span>
+    </div>`).join('');
+  $('subContent').innerHTML = `<div class="settings-card">${rows || '<div class="empty-hint">' + esc(r.error || 'Папок нет') + '</div>'}</div>`;
+}
+
+async function loadCache() {
+  const r = await api('/api/cache');
+  const mb = ((r.bytes || 0) / 1048576).toFixed(1);
+  $('subContent').innerHTML = `<div class="settings-card">
+    <div class="settings-row"><div class="s-icon" style="background:#30d158">📦</div><div class="s-label">Кэш медиа и аватарок</div><span class="s-value">${mb} МБ</span></div>
+    <div class="settings-row" id="clearCache"><div class="s-icon" style="background:#ff453a">🗑</div><div class="s-label" style="color:#ff453a">Очистить кэш</div></div>
+  </div>`;
+  $('clearCache').onclick = async () => {
+    await api('/api/cache/clear', { method: 'POST' });
+    loadCache();
+  };
 }
 
 function openSub(title, html, bind) {
