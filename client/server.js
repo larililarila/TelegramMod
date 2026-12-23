@@ -75,6 +75,10 @@ function saveSession() {
   if (client) fs.writeFileSync(dataPath('session.txt'), client.session.save(), 'utf8');
 }
 
+// Периодически сохраняем сессию: после миграции между дата-центрами
+// ключ меняется, и одноразового сохранения при входе недостаточно.
+setInterval(() => { try { saveSession(); } catch {} }, 15000);
+
 // ---------- сериализация ----------
 function entityName(entity) {
   if (!entity) return '';
