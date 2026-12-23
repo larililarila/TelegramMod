@@ -21,6 +21,26 @@ node server.js         # http://localhost:8090
 Вход: номер телефона → код из Telegram/SMS → (пароль 2FA, если включён).
 Работает и на ПК, и в Safari на iPhone (в одной сети: `http://<IP-ПК>:8090`).
 
+## Десктоп-приложение для Windows (установщик)
+
+```bash
+cd desktop
+npm install
+npm run dist   # → dist\TelegramMod Setup 1.0.0.exe
+```
+
+Установщик кладёт приложение в систему, создаёт ярлыки на рабочем столе и в меню
+«Пуск». Приложение само запускает сервер клиента и открывает окно.
+⚠️ В установщик попадает `client/.env` с твоими ключами API — не выкладывай
+установщик в публичный доступ.
+
+## iPhone-приложение (IPA-обёртка)
+
+`iphone-wrapper/` — нативное приложение (WKWebView), которое открывает клиент
+с сервера. Собирается в облаке: GitHub Actions → **Build TelegramMod App IPA**
+→ артефакт `TelegramModApp-unsigned-ipa`. Подпись и установка — через Sideloadly
+(см. `NO_MAC_RU.md`).
+
 ## Структура
 
 ```
