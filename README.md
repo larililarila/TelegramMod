@@ -1,4 +1,4 @@
-# TelegramMod
+# Hao Messenger
 
 Клиент в стиле Telegram для iPhone/ПК с фишками:
 

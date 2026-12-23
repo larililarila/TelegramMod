@@ -11,7 +11,7 @@
   },
   "build": {
     "appId": "com.larililarila.telegrammod",
-    "productName": "TelegramMod",
+    "productName": "Hao Messenger",
     "asar": false,
     "npmRebuild": false,
     "directories": {
@@ -45,7 +45,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "TelegramMod",
+      "shortcutName": "Hao Messenger",
       "installerIcon": "icon.ico",
       "uninstallerIcon": "icon.ico"
     }

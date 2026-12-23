@@ -54,7 +54,7 @@ async function createWindow() {
     height: 900,
     minWidth: 380,
     minHeight: 600,
-    title: 'TelegramMod',
+    title: 'Hao Messenger',
     backgroundColor: '#000000',
     icon: path.join(__dirname, 'icon.ico'),
     autoHideMenuBar: true,

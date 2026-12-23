@@ -7,6 +7,7 @@ const { TelegramClient, Api } = require('telegram');
 const { StringSession } = require('telegram/sessions');
 const { computeCheck } = require('telegram/Password');
 const { NewMessage } = require('telegram/events');
+const { CustomFile } = require('telegram/client/uploads');
 
 const PORT = process.env.PORT || 8090;
 const API_ID = parseInt(process.env.TELEGRAM_API_ID || '0', 10);
@@ -48,7 +49,7 @@ async function getClient() {
   try { session = fs.readFileSync(dataPath('session.txt'), 'utf8'); } catch {}
   client = new TelegramClient(new StringSession(session), API_ID, API_HASH, {
     connectionRetries: 3,
-    deviceModel: 'TelegramMod',
+    deviceModel: 'Hao Messenger',
     appVersion: '1.0',
   });
   await client.connect();
@@ -75,9 +76,20 @@ function saveSession() {
   if (client) fs.writeFileSync(dataPath('session.txt'), client.session.save(), 'utf8');
 }
 
-// Периодически сохраняем сессию: после миграции между дата-центрами
-// ключ меняется, и одноразового сохранения при входе недостаточно.
-setInterval(() => { try { saveSession(); } catch {} }, 15000);
+// Периодически сохраняем сессию, но только если она реально авторизована:
+// сохранять «мусор» во время миграции между дата-центрами нельзя.
+setInterval(async () => {
+  try {
+    if (client && await client.isUserAuthorized()) saveSession();
+  } catch {}
+}, 15000);
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    try { saveSession(); } catch {}
+    process.exit(0);
+  });
+}
 
 // ---------- сериализация ----------
 function entityName(entity) {
@@ -88,7 +100,7 @@ function entityName(entity) {
 
 function serializeMessage(m) {
   const sender = m.sender;
-  return {
+  const out = {
     id: m.id,
     peerId: String(m.chatId || m.peerId?.userId || m.senderId || ''),
     text: m.message || '',
@@ -96,7 +108,35 @@ function serializeMessage(m) {
     outgoing: !!m.out,
     senderName: sender ? entityName(sender) : '',
     senderId: sender ? String(sender.id) : null,
+    mediaType: null,
+    fileName: null,
   };
+  const media = m.media;
+  if (media) {
+    const cls = media.className || '';
+    if (cls === 'MessageMediaPhoto') out.mediaType = 'photo';
+    else if (cls === 'MessageMediaDocument') {
+      const doc = media.document || m.document;
+      const mime = (doc && doc.mimeType) || '';
+      const attrs = (doc && doc.attributes) || [];
+      const isSticker = attrs.some((a) => a.className === 'DocumentAttributeSticker');
+      const isVoice = attrs.some((a) => a.className === 'DocumentAttributeAudio' && a.voice);
+      const fname = attrs.find((a) => a.className === 'DocumentAttributeFilename');
+      if (isSticker) out.mediaType = mime.includes('tgsticker') ? 'sticker-anim' : 'sticker';
+      else if (isVoice) out.mediaType = 'voice';
+      else if (mime.startsWith('image/')) out.mediaType = 'photo';
+      else if (mime.startsWith('video/')) out.mediaType = 'video';
+      else if (mime.startsWith('audio/')) out.mediaType = 'audio';
+      else out.mediaType = 'file';
+      out.fileName = fname ? fname.fileName : (mime ? mime.split('/')[1] : 'файл');
+    } else if (cls === 'MessageMediaWebPage') out.mediaType = 'link';
+    else if (cls === 'MessageMediaGeo' || cls === 'MessageMediaVenue') out.mediaType = 'geo';
+    else if (cls === 'MessageMediaPoll') out.mediaType = 'poll';
+    else if (cls === 'MessageMediaContact') out.mediaType = 'contact';
+    else out.mediaType = 'other';
+  }
+  if (m.action) out.service = m.action.className || 'service';
+  return out;
 }
 
 // ---------- приложение ----------
@@ -294,10 +334,37 @@ app.post('/api/send', async (req, res) => {
   }
 });
 
+// отправка медиа: тело запроса - сырые байты файла
+app.post('/api/send-media/:peer', express.raw({ type: () => true, limit: '200mb' }), async (req, res) => {
+  try {
+    const c = await getClient();
+    const peer = String(req.params.peer).replace(/[^0-9-]/g, '');
+    const kind = String(req.query.kind || 'file');
+    const caption = String(req.query.caption || '');
+    const mime = String(req.query.mime || 'application/octet-stream');
+    const name = String(req.query.name || 'file');
+    const buf = req.body;
+    if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'Пустой файл' });
+
+    const entity = entities.get(peer) || await c.getEntity(BigInt(peer));
+    const opts = {
+      file: new CustomFile(name, buf.length, mime, buf),
+      caption,
+      supportsStreaming: true,
+    };
+    if (kind === 'voice') opts.voiceNote = true;
+    if (kind === 'video-note') opts.videoNote = true;
+
+    const sent = await c.sendFile(entity, opts);
+    res.json({ ok: true, message: sent ? serializeMessage(sent) : null });
+  } catch (e) {
+    res.status(500).json({ error: errText(e) });
+  }
+});
+
 // ---------- аватарки ----------
 const AVATARS = path.join(DATA, 'avatars');
 fs.mkdirSync(AVATARS, { recursive: true });
-
 app.get('/api/avatar/:id', async (req, res) => {
   const id = String(req.params.id).replace(/[^0-9-]/g, '');
   if (!id) return res.status(404).end();
@@ -314,6 +381,39 @@ app.get('/api/avatar/:id', async (req, res) => {
     res.set('Content-Type', 'image/jpeg').send(buf);
   } catch {
     res.status(404).end();
+  }
+});
+
+// ---------- медиа сообщений ----------
+const MEDIA = path.join(DATA, 'media');
+fs.mkdirSync(MEDIA, { recursive: true });
+
+app.get('/api/media/:peer/:msgId', async (req, res) => {
+  const peer = String(req.params.peer).replace(/[^0-9-]/g, '');
+  const msgId = parseInt(req.params.msgId, 10);
+  if (!peer || !msgId) return res.status(404).end();
+  try {
+    const c = await getClient();
+    const entity = entities.get(peer) || await c.getEntity(BigInt(peer));
+    const msgs = await c.getMessages(entity, { ids: [msgId] });
+    const m = msgs && msgs[0];
+    if (!m || !m.media) return res.status(404).end();
+
+    const mime = (m.document && m.document.mimeType) || 'image/jpeg';
+    let ext = (mime.split('/')[1] || 'bin').split(';')[0].replace(/[^a-z0-9]/gi, '');
+    if (mime.includes('tgsticker')) ext = 'tgs';
+    const file = path.join(MEDIA, `${peer}-${msgId}.${ext}`);
+
+    if (!fs.existsSync(file)) {
+      const buf = await c.downloadMedia(m, {});
+      if (!buf || !buf.length) return res.status(404).end();
+      fs.writeFileSync(file, buf);
+    }
+    res.set('Content-Type', mime);
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.sendFile(file);
+  } catch (e) {
+    res.status(500).json({ error: errText(e) });
   }
 });
 
@@ -334,8 +434,68 @@ app.get('/api/contacts', async (req, res) => {
   }
 });
 
-app.get('/api/calls', async (req, res) => {
+// ---------- устройства / папки / кэш ----------
+app.get('/api/devices', async (req, res) => {
   try {
+    const c = await getClient();
+    const r = await c.invoke(new Api.account.GetAuthorizations());
+    res.json({
+      devices: (r.authorizations || []).map((a) => ({
+        current: !!a.current,
+        app: [a.appName, a.deviceModel].filter(Boolean).join(' · ') || a.deviceModel || 'Устройство',
+        platform: a.platform || '',
+        ip: a.ip ? String(a.ip) : '',
+        country: a.country || '',
+        date: a.dateActive || a.dateCreated || 0,
+      })),
+    });
+  } catch (e) {
+    res.json({ devices: [], error: errText(e) });
+  }
+});
+
+app.get('/api/folders', async (req, res) => {
+  try {
+    const c = await getClient();
+    const r = await c.invoke(new Api.messages.GetDialogFilters());
+    res.json({
+      folders: (r.filters || []).map((f) => ({
+        title: (f.title && (f.title.text || f.title)) || 'Все чаты',
+        count: (f.includePeers || []).length,
+        pinned: (f.pinnedPeers || []).length,
+      })),
+    });
+  } catch (e) {
+    res.json({ folders: [], error: errText(e) });
+  }
+});
+
+function dirSize(dir) {
+  let total = 0;
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      const p = path.join(dir, name);
+      const st = fs.statSync(p);
+      total += st.isDirectory() ? dirSize(p) : st.size;
+    }
+  } catch {}
+  return total;
+}
+
+app.get('/api/cache', (req, res) => {
+  res.json({ bytes: dirSize(MEDIA) + dirSize(AVATARS) });
+});
+
+app.post('/api/cache/clear', (req, res) => {
+  for (const dir of [MEDIA, AVATARS]) {
+    try {
+      for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { force: true });
+    } catch {}
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/calls', async (req, res) => {  try {
     const c = await getClient();
     const r = await c.invoke(new Api.messages.Search({
       peer: new Api.InputPeerEmpty(),
@@ -396,6 +556,6 @@ app.get('/api/events', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`TelegramMod client: http://localhost:${PORT}`);
+  console.log(`Hao Messenger client: http://localhost:${PORT}`);
   if (!API_ID || !API_HASH) console.log('! TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы (см. README)');
 });

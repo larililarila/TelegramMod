@@ -14,11 +14,11 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: TelegramMod
+        CFBundleDisplayName: Hao Messenger
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: "Подключение к серверу TelegramMod в локальной сети"
+        NSLocalNetworkUsageDescription: "Подключение к серверу Hao Messenger в локальной сети"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.larililarila.telegrammodapp
