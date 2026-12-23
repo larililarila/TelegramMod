@@ -283,6 +283,29 @@ app.post('/api/send', async (req, res) => {
   }
 });
 
+// ---------- аватарки ----------
+const AVATARS = path.join(DATA, 'avatars');
+fs.mkdirSync(AVATARS, { recursive: true });
+
+app.get('/api/avatar/:id', async (req, res) => {
+  const id = String(req.params.id).replace(/[^0-9-]/g, '');
+  if (!id) return res.status(404).end();
+  const file = path.join(AVATARS, id + '.jpg');
+  if (fs.existsSync(file)) {
+    return res.set('Content-Type', 'image/jpeg').send(fs.readFileSync(file));
+  }
+  try {
+    const c = await getClient();
+    const entity = entities.get(id) || await c.getEntity(BigInt(id));
+    const buf = await c.downloadProfilePhoto(entity, { isBig: false });
+    if (!buf || !buf.length) return res.status(404).end();
+    fs.writeFileSync(file, buf);
+    res.set('Content-Type', 'image/jpeg').send(buf);
+  } catch {
+    res.status(404).end();
+  }
+});
+
 app.get('/api/contacts', async (req, res) => {
   try {
     const c = await getClient();
@@ -324,6 +347,7 @@ app.get('/api/calls', async (req, res) => {
       const uid = m.fromId?.userId ? String(m.fromId.userId) : '';
       calls.push({
         id: m.id,
+        userId: uid,
         name: users.get(uid) || 'Неизвестный',
         date: m.date,
         outgoing: !!act.outgoing,

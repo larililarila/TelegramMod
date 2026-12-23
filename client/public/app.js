@@ -43,6 +43,12 @@ function fmtTime(ms) {
   if (!ms) return '';
   return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
+function avatarHTML(id, name, cls = '') {
+  const img = id
+    ? `<img src="/api/avatar/${encodeURIComponent(id)}" alt="" loading="lazy" onerror="this.remove()">`
+    : '';
+  return `<div class="avatar ${cls}" style="background:${avatarColor(name)}">${esc(initials(name))}${img}</div>`;
+}
 
 // ---------- темы / стекло ----------
 function applyTheme(key) {
@@ -140,7 +146,7 @@ function renderChats(filter = '') {
   }
   list.innerHTML = chats.map((c) => `
     <div class="row" data-peer="${esc(c.id)}">
-      <div class="avatar" style="background:${avatarColor(c.title)}">${esc(initials(c.title))}</div>
+      ${avatarHTML(c.id, c.title)}
       <div class="row-main">
         <div class="row-title">${esc(c.title)}</div>
         <div class="row-sub">${esc(c.lastMessage || '')}</div>
@@ -165,7 +171,7 @@ async function openChat(chat) {
   state.peer = chat;
   $('chatView').classList.remove('hidden');
   $('chatTitle').textContent = chat.title;
-  $('chatAvatar').textContent = initials(chat.title);
+  $('chatAvatar').innerHTML = `${esc(initials(chat.title))}<img src="/api/avatar/${encodeURIComponent(chat.id)}" alt="" onerror="this.remove()">`;
   $('chatAvatar').style.background = avatarColor(chat.title);
   $('chatStatus').textContent = 'Telegram';
   $('messages').innerHTML = '';
@@ -224,7 +230,7 @@ function renderContacts(filter = '') {
   }
   list.innerHTML = cs.map((c) => `
     <div class="row" data-id="${esc(c.id)}">
-      <div class="avatar" style="background:${avatarColor(c.name)}">${esc(initials(c.name))}</div>
+      ${avatarHTML(c.id, c.name)}
       <div class="row-main">
         <div class="row-title">${esc(c.name)}</div>
         <div class="row-sub">${esc(c.username ? '@' + c.username : c.phone || '')}</div>
@@ -250,7 +256,7 @@ async function loadCalls() {
   }
   list.innerHTML = state.calls.map((c) => `
     <div class="row">
-      <div class="avatar" style="background:${avatarColor(c.name)}">${esc(initials(c.name))}</div>
+      ${avatarHTML(c.userId, c.name)}
       <div class="row-main">
         <div class="row-title" style="color:${c.missed ? '#ff453a' : 'inherit'}">${esc(c.name)}</div>
         <div class="row-sub">${c.outgoing ? 'Исходящий' : 'Входящий'}${c.duration ? ` (${Math.round(c.duration / 60)} мин.)` : ''}</div>
@@ -274,7 +280,7 @@ function renderSettings() {
   const name = [me.firstName, me.lastName].filter(Boolean).join(' ') || 'Профиль';
   $('settingsRoot').innerHTML = `
     <div class="profile-head">
-      <div class="avatar" style="background:${avatarColor(name)}">${esc(initials(name))}</div>
+      ${avatarHTML(me.id, name, 'lg')}
       <div class="profile-name">${esc(name)}</div>
       <div class="profile-phone">${esc(me.phone ? '+' + me.phone : '')}${me.username ? ' • @' + esc(me.username) : ''}</div>
       <div class="profile-phone">ID: ${esc(me.id || '')}</div>
@@ -408,7 +414,7 @@ function contactsPickerHTML() {
   if (!state.contacts.length) return '<div class="empty-hint">Нет контактов</div>';
   return `<div class="list">${state.contacts.map((c) => `
     <div class="row" data-id="${esc(c.id)}">
-      <div class="avatar" style="background:${avatarColor(c.name)}">${esc(initials(c.name))}</div>
+      ${avatarHTML(c.id, c.name)}
       <div class="row-main">
         <div class="row-title">${esc(c.name)}</div>
         <div class="row-sub">${esc(c.username ? '@' + c.username : '')}</div>

@@ -91,8 +91,10 @@ input { font-family: inherit; }
 .avatar {
   width: 52px; height: 52px; border-radius: 50%;
   display: grid; place-items: center; font-weight: 700; font-size: 20px;
-  flex: none; color: #fff;
+  flex: none; color: #fff; position: relative; overflow: hidden;
 }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avatar.lg { width: 88px; height: 88px; font-size: 34px; }
 .avatar.sm { width: 34px; height: 34px; font-size: 13px; }
 .row-main { flex: 1; min-width: 0; }
 .row-title { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -251,6 +253,23 @@ body.glass .theme-preview {
   background: rgba(28,28,30,.55);
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   border: 1px solid rgba(255,255,255,.06);
+}
+
+/* ================= ПЛАВНЫЕ ПЕРЕХОДЫ ================= */
+@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes subIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes chatIn { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+.tab-screen { animation: screenIn .2s ease-out; }
+.subscreen { animation: subIn .22s ease-out; }
+.chat-view { animation: chatIn .22s ease-out; }
+.tab { transition: background .18s ease, color .18s ease; }
+.theme-card { transition: border-color .15s ease, transform .15s ease; }
+.theme-card:active { transform: scale(.96); }
+.settings-row { transition: background .15s ease; }
+.settings-row:active { background: rgba(255,255,255,.06); }
+.row { transition: background .12s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .tab-screen, .subscreen, .chat-view, .msg { animation: none; }
 }
 
 /* ================= МОБИЛЬНОЕ ================= */
