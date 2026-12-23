@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>TelegramMod</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ================= ВХОД ================= -->
+<div id="login" class="login-wrap">
+  <div class="login-card">
+    <div class="login-logo">✈</div>
+    <h1>TelegramMod</h1>
+    <p class="login-sub" id="loginSub">Вход в аккаунт Telegram</p>
+
+    <div id="stepPhone" class="login-step">
+      <input id="phoneInput" class="field" placeholder="+7 999 123-45-67" inputmode="tel" autocomplete="tel">
+      <button id="sendCodeBtn" class="btn-primary">Получить код</button>
+    </div>
+
+    <div id="stepCode" class="login-step hidden">
+      <p class="login-hint" id="codeHint"></p>
+      <input id="codeInput" class="field" placeholder="Код из Telegram или SMS" inputmode="numeric" autocomplete="one-time-code">
+      <button id="signInBtn" class="btn-primary">Войти</button>
+    </div>
+
+    <div id="stepPassword" class="login-step hidden">
+      <p class="login-hint">Включена двухфакторная защита (2FA)</p>
+      <input id="passwordInput" class="field" type="password" placeholder="Пароль">
+      <button id="passwordBtn" class="btn-primary">Войти</button>
+    </div>
+
+    <p id="loginError" class="login-error"></p>
+    <p id="apiWarn" class="login-warn hidden">
+      Не настроены TELEGRAM_API_ID / TELEGRAM_API_HASH.<br>
+      Возьми их на my.telegram.org и впиши в <b>client/.env</b> (см. README).
+    </p>
+  </div>
+</div>
+
+<!-- ================= ПРИЛОЖЕНИЕ ================= -->
+<div id="app" class="hidden">
+
+  <!-- ЧАТЫ -->
+  <section id="screenChats" class="tab-screen">
+    <header class="top-head">
+      <button class="pill-btn">Изм.</button>
+      <div class="head-title">Чаты</div>
+      <button class="round-btn" id="newChatBtn" title="Новое сообщение">✎</button>
+    </header>
+    <div class="search-wrap"><input class="search" id="chatSearch" placeholder="Поиск"></div>
+    <div id="chatList" class="list"></div>
+  </section>
+
+  <!-- КОНТАКТЫ -->
+  <section id="screenContacts" class="tab-screen hidden">
+    <header class="top-head">
+      <button class="round-btn">☰</button>
+      <div class="head-title">Контакты</div>
+      <button class="round-btn" id="inviteBtn">+</button>
+    </header>
+    <div class="search-wrap"><input class="search" id="contactSearch" placeholder="Поиск"></div>
+    <div id="contactList" class="list"></div>
+  </section>
+
+  <!-- ЗВОНКИ -->
+  <section id="screenCalls" class="tab-screen hidden">
+    <header class="top-head">
+      <button class="pill-btn">Изм.</button>
+      <div class="head-title">Звонки</div>
+      <button class="round-btn">＋</button>
+    </header>
+    <div id="callList" class="list"></div>
+  </section>
+
+  <!-- НАСТРОЙКИ -->
+  <section id="screenSettings" class="tab-screen hidden">
+    <div id="settingsRoot"></div>
+  </section>
+
+  <!-- ПОДЭКРАН НАСТРОЕК -->
+  <div id="subScreen" class="subscreen hidden">
+    <header class="top-head">
+      <button class="round-btn" id="subBack">‹</button>
+      <div class="head-title" id="subTitle"></div>
+      <span style="width:40px"></span>
+    </header>
+    <div id="subContent" class="subcontent"></div>
+  </div>
+
+  <!-- ЧАТ -->
+  <div id="chatView" class="chat-view hidden">
+    <header class="chat-head">
+      <button class="round-btn" id="chatBack">‹</button>
+      <div class="chat-peer">
+        <div class="avatar sm" id="chatAvatar"></div>
+        <div>
+          <div id="chatTitle" class="chat-title"></div>
+          <div id="chatStatus" class="chat-status">Telegram</div>
+        </div>
+      </div>
+    </header>
+    <div id="messages" class="messages"></div>
+    <div class="composer">
+      <input id="msgInput" class="msg-input" placeholder="Сообщение">
+      <button id="sendBtn" class="send-btn">➤</button>
+    </div>
+  </div>
+
+  <!-- ТАБ-БАР -->
+  <nav id="tabbar">
+    <button class="tab" data-tab="contacts"><span class="tab-ico">👤</span><span>Контакты</span></button>
+    <button class="tab" data-tab="calls"><span class="tab-ico">📞</span><span>Звонки</span></button>
+    <button class="tab active" data-tab="chats"><span class="tab-ico">💬</span><span>Чаты</span></button>
+    <button class="tab" data-tab="settings"><span class="tab-ico">⚙️</span><span>Настройки</span></button>
+    <button class="tab search-tab" id="tabSearch"><span class="tab-ico">🔍</span></button>
+  </nav>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
