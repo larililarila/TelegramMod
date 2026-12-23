@@ -1,0 +1,37 @@
+name: TelegramModApp
+options:
+  bundleIdPrefix: com.larililarila
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+targets:
+  TelegramModApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: TelegramMod
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: "Подключение к серверу TelegramMod в локальной сети"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.larililarila.telegrammodapp
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: NO
+
+schemes:
+  TelegramModApp:
+    build:
+      targets:
+        TelegramModApp: all
+    run:
+      config: Debug
+    archive:
+      config: Release
