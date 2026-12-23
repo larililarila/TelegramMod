@@ -303,6 +303,96 @@ $('sendBtn').onclick = sendMessage;
 $('msgInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
 $('chatBack').onclick = () => { $('chatView').classList.add('hidden'); state.peer = null; };
 
+// ---------- отправка медиа ----------
+async function uploadMedia(blob, kind, name) {
+  if (!state.peer) return;
+  const caption = (kind === 'photo' || kind === 'video') ? $('msgInput').value.trim() : '';
+  $('msgInput').value = '';
+  $('chatStatus').textContent = 'Отправка...';
+  const q = new URLSearchParams({
+    kind,
+    mime: blob.type || 'application/octet-stream',
+    name: name || blob.name || 'file',
+    caption,
+  });
+  const r = await fetch(`${API_BASE}/api/send-media/${encodeURIComponent(state.peer.id)}?${q}`, {
+    method: 'POST',
+    headers: { 'Content-Type': blob.type || 'application/octet-stream' },
+    body: blob,
+  }).then((x) => x.json()).catch(() => ({ error: 'Нет связи с сервером' }));
+  $('chatStatus').textContent = 'Telegram';
+  if (r.error) {
+    // видео-сообщение не принялось сервером — отправляем как обычное видео
+    if (kind === 'video-note') return uploadMedia(blob, 'video', 'video.mp4');
+    alert('Не отправлено: ' + r.error);
+    return;
+  }
+  if (r.message) addMessage(r.message);
+}
+
+$('attachBtn').onclick = () => $('fileInput').click();
+$('fileInput').onchange = async (e) => {
+  for (const f of e.target.files) {
+    const kind = f.type.startsWith('video/') ? 'video' : f.type.startsWith('image/') ? 'photo' : 'file';
+    await uploadMedia(f, kind, f.name);
+  }
+  e.target.value = '';
+};
+
+// ---------- запись голосовых / видео-сообщений ----------
+let recorder = null;
+let recChunks = [];
+let recKind = '';
+
+function pickMime(kind) {
+  const candidates = kind === 'voice'
+    ? ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4', '']
+    : ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm', ''];
+  for (const c of candidates) {
+    if (!c || (window.MediaRecorder && MediaRecorder.isTypeSupported(c))) return c;
+  }
+  return '';
+}
+
+function setRecUI(active, kind = '') {
+  $('micBtn').classList.toggle('rec', active && kind === 'voice');
+  $('camBtn').classList.toggle('rec', active && kind === 'video');
+  $('chatStatus').textContent = active
+    ? (kind === 'voice' ? '● Запись голосового… нажми 🎤 чтобы отправить' : '● Запись видео… нажми 🎥 чтобы отправить')
+    : 'Telegram';
+}
+
+async function toggleRecord(kind) {
+  if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+  try {
+    const stream = kind === 'voice'
+      ? await navigator.mediaDevices.getUserMedia({ audio: true })
+      : await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 480, height: 480 }, audio: true });
+    const mime = pickMime(kind);
+    recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    recChunks = [];
+    recKind = kind;
+    recorder.ondataavailable = (e) => { if (e.data.size) recChunks.push(e.data); };
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const type = recorder.mimeType || (kind === 'voice' ? 'audio/webm' : 'video/webm');
+      const blob = new Blob(recChunks, { type });
+      setRecUI(false);
+      const ext = type.includes('mp4') ? 'mp4' : type.includes('ogg') ? 'ogg' : 'webm';
+      await uploadMedia(blob, kind === 'voice' ? 'voice' : 'video-note',
+        kind === 'voice' ? `voice.${ext}` : `video.${ext}`);
+      recorder = null;
+    };
+    recorder.start();
+    setRecUI(true, kind);
+  } catch (err) {
+    alert('Нет доступа к камере/микрофону: ' + err.message);
+  }
+}
+
+$('micBtn').onclick = () => toggleRecord('voice');
+$('camBtn').onclick = () => toggleRecord('video');
+
 // ---------- контакты ----------
 async function loadContacts() {
   const r = await api('/api/contacts');

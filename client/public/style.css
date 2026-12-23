@@ -238,6 +238,13 @@ input { font-family: inherit; }
   background: var(--accent); color: #fff; font-size: 18px; flex: none;
 }
 .send-btn:active { transform: scale(.94); }
+.icon-btn {
+  width: 42px; height: 42px; border-radius: 50%; border: 0;
+  background: var(--card); color: var(--text); font-size: 17px;
+  flex: none; display: grid; place-items: center;
+}
+.icon-btn.rec { background: #ff453a; color: #fff; animation: recPulse 1s infinite; }
+@keyframes recPulse { 50% { opacity: .55; } }
 
 /* ================= ЖИДКОЕ СТЕКЛО ================= */
 body.glass .chat-head,
