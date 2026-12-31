@@ -11,6 +11,13 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+        excludes:
+          - "Sources/WebApp/**"
+    # Встроенная прямая веб-версия (direct/): раздаётся локальным сервером
+    # на 127.0.0.1, поэтому файлы обязаны попасть в бандл как ресурсы.
+    resources:
+      - path: Sources/WebApp
+        type: folder
     info:
       path: Info.plist
       properties:
