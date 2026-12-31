@@ -110,6 +110,10 @@ TelegramMod/
 - Один аккаунт, одна сессия: `client/data/session.txt` — это доступ к твоему
   Telegram. Не публикуй папку `data/` и файл `.env`.
 - Бесплатные `api_id/api_hash` с my.telegram.org имеют лимиты Telegram.
+- В прямой версии (`direct/`, внутри IPA) вшиты `api_id/api_hash` приложения
+  Hao Messenger по просьбе автора — любой может вытащить их из бандла/IPA.
+  Если квотой начнут злоупотреблять, пересоздай приложение на
+  my.telegram.org и замени ключи в `direct/app.js` (`EMBEDDED_API_*`).
 - Ghost Mode может нарушать условия использования Telegram — на твой риск.
 - Нативное SwiftUI-приложение в `Sources/` и `web/` — демо интерфейса:
   сообщений в настоящий Telegram оно не отправляет.
