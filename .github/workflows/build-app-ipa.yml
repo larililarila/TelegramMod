@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -51,3 +53,13 @@ jobs:
           name: HaoMessenger-ipa
           path: iphone-wrapper/HaoMessenger-adhoc.ipa
           retention-days: 30
+
+      - name: Publish IPA to release app-v1.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IPA=iphone-wrapper/HaoMessenger-adhoc.ipa
+          gh release upload app-v1.1 "$IPA" --clobber || \
+            gh release create app-v1.1 "$IPA" \
+              --title "Hao Messenger for iPhone (IPA) v1.1" \
+              --notes "IPA со встроенной прямой версией клиента: работает без сервера на ПК, подключается к Telegram сама. Перед установкой подпиши через Sideloadly/AltStore."
