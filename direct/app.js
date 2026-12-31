@@ -142,6 +142,20 @@ async function setPresence(online) {
   try { await client.invoke(new Api.account.UpdateStatus({ offline: !online })); } catch {}
 }
 
+function withTimeout(promise, ms, message) {
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => setTimeout(() => rej(new Error(message)), ms)),
+  ]);
+}
+function resetClient() {
+  const c = client;
+  client = null;
+  if (c) {
+    try { const p = c.disconnect(); if (p && p.catch) p.catch(() => {}); } catch {}
+  }
+}
+
 async function ensureClient() {
   if (client) return client;
   const { apiId, apiHash } = readKeys();
@@ -158,12 +172,8 @@ async function ensureClient() {
   try {
     // Таймаут: без него кнопка «Продолжить» может висеть молча, если
     // соединение не устанавливается (плохая сеть, блокировки и т.п.).
-    await Promise.race([
-      c.connect(),
-      new Promise((_, rej) => setTimeout(
-        () => rej(new Error('Не удалось подключиться к Telegram за 25 секунд. Проверь интернет и попробуй ещё раз.')),
-        25000)),
-    ]);
+    await withTimeout(c.connect(), 45000,
+      'Не удалось подключиться к Telegram за 45 секунд. Проверь интернет и попробуй ещё раз.');
   } catch (e) {
     try { const p = c.disconnect(); if (p && p.catch) p.catch(() => {}); } catch {}
     throw e; // клиент не кешируем: следующий клик попробует снова
@@ -354,7 +364,8 @@ $('sendCodeBtn').onclick = async () => {
     btn.textContent = 'Отправка кода…';
     const { apiId, apiHash } = readKeys();
     const phone = fullPhone();
-    const r = await c.sendCode({ apiId, apiHash }, phone);
+    const r = await withTimeout(c.sendCode({ apiId, apiHash }, phone), 30000,
+      'Telegram не ответил за 30 секунд. Соединение сброшено — нажми «Продолжить» ещё раз.');
     pendingPhone = phone;
     pendingHash = r.phoneCodeHash;
     showStep('stepCode');
@@ -362,6 +373,7 @@ $('sendCodeBtn').onclick = async () => {
       ? 'Код отправлен в приложение Telegram'
       : 'Код отправлен по SMS';
   } catch (e) {
+    if (errText(e).includes('не ответил')) resetClient(); // зависший запрос мог отравить соединение
     loginError(errText(e));
   } finally {
     delete btn.dataset.busy;
@@ -379,14 +391,15 @@ $('signInBtn').onclick = async () => {
   btn.textContent = 'Вход…';
   try {
     const c = await ensureClient();
-    await c.invoke(new Api.auth.SignIn({
+    await withTimeout(c.invoke(new Api.auth.SignIn({
       phoneNumber: pendingPhone,
       phoneCodeHash: pendingHash,
       phoneCode: code,
-    }));
+    })), 30000, 'Telegram не ответил за 30 секунд. Попробуй ещё раз.');
     await afterLogin();
   } catch (e) {
     if (errText(e).includes('SESSION_PASSWORD_NEEDED')) return showStep('stepPassword');
+    if (errText(e).includes('не ответил')) resetClient();
     loginError(errText(e));
   } finally {
     btn.disabled = false;
@@ -401,11 +414,14 @@ $('passwordBtn').onclick = async () => {
   btn.textContent = 'Вход…';
   try {
     const c = await ensureClient();
-    const passwordInfo = await c.invoke(new Api.account.GetPassword());
+    const passwordInfo = await withTimeout(c.invoke(new Api.account.GetPassword()), 30000,
+      'Telegram не ответил за 30 секунд. Попробуй ещё раз.');
     const password = await computeCheck(passwordInfo, $('passwordInput').value);
-    await c.invoke(new Api.auth.CheckPassword({ password }));
+    await withTimeout(c.invoke(new Api.auth.CheckPassword({ password })), 30000,
+      'Telegram не ответил за 30 секунд. Попробуй ещё раз.');
     await afterLogin();
   } catch (e) {
+    if (errText(e).includes('не ответил')) resetClient();
     loginError(errText(e));
   } finally {
     btn.disabled = false;
