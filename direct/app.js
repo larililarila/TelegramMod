@@ -155,7 +155,19 @@ async function ensureClient() {
     deviceModel: 'Hao Messenger Web',
     appVersion: '1.1',
   });
-  await c.connect(); // если connect упал — client не кешируем
+  try {
+    // Таймаут: без него кнопка «Продолжить» может висеть молча, если
+    // соединение не устанавливается (плохая сеть, блокировки и т.п.).
+    await Promise.race([
+      c.connect(),
+      new Promise((_, rej) => setTimeout(
+        () => rej(new Error('Не удалось подключиться к Telegram за 25 секунд. Проверь интернет и попробуй ещё раз.')),
+        25000)),
+    ]);
+  } catch (e) {
+    try { const p = c.disconnect(); if (p && p.catch) p.catch(() => {}); } catch {}
+    throw e; // клиент не кешируем: следующий клик попробует снова
+  }
   client = c;
 
   client.addEventHandler(async (event) => {
@@ -233,6 +245,94 @@ function showStep(step) {
   for (const s of ['stepPhone', 'stepCode', 'stepPassword']) {
     $(s).classList.toggle('hidden', s !== step);
   }
+  const titles = {
+    stepPhone: ['Телефон', 'Проверьте код страны и введите свой номер телефона.'],
+    stepCode: ['Код подтверждения', ''],
+    stepPassword: ['Пароль 2FA', 'Включена двухфакторная защита'],
+  };
+  const [title, sub] = titles[step] || titles.stepPhone;
+  if ($('loginTitle')) $('loginTitle').textContent = title;
+  if ($('loginSub')) $('loginSub').textContent = sub;
+}
+
+// ---------- телефон: страны, маска, кнопка «Продолжить» ----------
+const COUNTRIES = [
+  { flag: '🇷🇺', name: 'Россия', code: '+7', len: 10 },
+  { flag: '🇰🇿', name: 'Казахстан', code: '+7', len: 10 },
+  { flag: '🇺🇦', name: 'Украина', code: '+380', len: 9 },
+  { flag: '🇧🇾', name: 'Беларусь', code: '+375', len: 9 },
+  { flag: '🇺🇸', name: 'США', code: '+1', len: 10 },
+  { flag: '🇹🇷', name: 'Турция', code: '+90', len: 10 },
+  { flag: '🇩🇪', name: 'Германия', code: '+49', len: 10 },
+  { flag: '🇬🇧', name: 'Великобритания', code: '+44', len: 10 },
+  { flag: '🇫🇷', name: 'Франция', code: '+33', len: 9 },
+  { flag: '🇪🇸', name: 'Испания', code: '+34', len: 9 },
+];
+function currentCountry() {
+  const sel = $('countrySelect');
+  const idx = sel ? parseInt(sel.value || '0', 10) : 0;
+  return COUNTRIES[idx] || COUNTRIES[0];
+}
+function phoneDigits() {
+  return ($('phoneInput').value || '').replace(/\D/g, '');
+}
+function fullPhone() {
+  return currentCountry().code + phoneDigits();
+}
+function formatPhone(digits) {
+  // Группировка 3-3-4 (как маска +7 000 000 0000), остаток — тройками.
+  const parts = [];
+  let pos = 0;
+  for (const size of [3, 3, 4]) {
+    if (pos >= digits.length) break;
+    parts.push(digits.slice(pos, pos + size));
+    pos += size;
+  }
+  while (pos < digits.length) {
+    parts.push(digits.slice(pos, pos + 3));
+    pos += 3;
+  }
+  return parts.join(' ');
+}
+function updateContinueBtn() {
+  const btn = $('sendCodeBtn');
+  if (!btn || btn.dataset.busy) return;
+  btn.disabled = phoneDigits().length < currentCountry().len;
+}
+function initPhoneStep() {
+  const sel = $('countrySelect');
+  if (sel && !sel.options.length) {
+    COUNTRIES.forEach((c, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = `${c.flag} ${c.name}`;
+      sel.appendChild(opt);
+    });
+  }
+  const applyCountry = () => {
+    const c = currentCountry();
+    if ($('phonePrefix')) $('phonePrefix').textContent = c.code;
+    const input = $('phoneInput');
+    input.value = formatPhone(phoneDigits().slice(0, c.len));
+    updateContinueBtn();
+  };
+  if (sel) sel.addEventListener('change', applyCountry);
+  $('phoneInput').addEventListener('input', () => {
+    const c = currentCountry();
+    $('phoneInput').value = formatPhone(phoneDigits().slice(0, c.len));
+    updateContinueBtn();
+  });
+  const sync = $('syncContactsSwitch');
+  if (sync) {
+    const setSync = (on) => {
+      sync.classList.toggle('on', on);
+      sync.setAttribute('aria-checked', on ? 'true' : 'false');
+      localStorage.setItem('syncContacts', on ? '1' : '0');
+    };
+    setSync(localStorage.getItem('syncContacts') !== '0');
+    sync.onclick = () => setSync(!sync.classList.contains('on'));
+  }
+  applyCountry();
 }
 
 async function afterLogin() {
@@ -242,12 +342,18 @@ async function afterLogin() {
 
 $('sendCodeBtn').onclick = async () => {
   loginError('');
-  const phone = $('phoneInput').value.trim();
-  if (!/^\+?[0-9\s\-()]{7,20}$/.test(phone)) return loginError('Проверьте номер телефона (формат +7...)');
-  $('sendCodeBtn').disabled = true;
+  if (phoneDigits().length < currentCountry().len) {
+    return loginError('Введите номер телефона полностью');
+  }
+  const btn = $('sendCodeBtn');
+  btn.disabled = true;
+  btn.dataset.busy = '1';
+  btn.textContent = 'Подключение…';
   try {
     const c = await ensureClient();
+    btn.textContent = 'Отправка кода…';
     const { apiId, apiHash } = readKeys();
+    const phone = fullPhone();
     const r = await c.sendCode({ apiId, apiHash }, phone);
     pendingPhone = phone;
     pendingHash = r.phoneCodeHash;
@@ -258,7 +364,9 @@ $('sendCodeBtn').onclick = async () => {
   } catch (e) {
     loginError(errText(e));
   } finally {
-    $('sendCodeBtn').disabled = false;
+    delete btn.dataset.busy;
+    btn.textContent = 'Продолжить';
+    updateContinueBtn();
   }
 };
 
@@ -266,6 +374,9 @@ $('signInBtn').onclick = async () => {
   loginError('');
   const code = $('codeInput').value.trim();
   if (!code) return loginError('Введите код');
+  const btn = $('signInBtn');
+  btn.disabled = true;
+  btn.textContent = 'Вход…';
   try {
     const c = await ensureClient();
     await c.invoke(new Api.auth.SignIn({
@@ -277,11 +388,17 @@ $('signInBtn').onclick = async () => {
   } catch (e) {
     if (errText(e).includes('SESSION_PASSWORD_NEEDED')) return showStep('stepPassword');
     loginError(errText(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Войти';
   }
 };
 
 $('passwordBtn').onclick = async () => {
   loginError('');
+  const btn = $('passwordBtn');
+  btn.disabled = true;
+  btn.textContent = 'Вход…';
   try {
     const c = await ensureClient();
     const passwordInfo = await c.invoke(new Api.account.GetPassword());
@@ -290,6 +407,9 @@ $('passwordBtn').onclick = async () => {
     await afterLogin();
   } catch (e) {
     loginError(errText(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Войти';
   }
 };
 
@@ -1080,6 +1200,7 @@ function onNewMessage(m) {
   applyTheme(localStorage.getItem('theme') || 'night');
   applyGlass(glassOn());
   applyEnergy();
+  initPhoneStep();
 
   const { apiId, apiHash } = readKeys();
   if (!apiId || !apiHash) return; // логин с полями ключей уже на экране
