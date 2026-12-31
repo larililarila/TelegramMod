@@ -351,3 +351,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .btn-primary:disabled {
   background: var(--card); color: var(--sub); transform: none; cursor: default;
 }
+.btn-secondary {
+  width: 100%; border: 0; border-radius: 14px; padding: 12px;
+  background: var(--card); color: var(--accent); font-size: 15px; font-weight: 600;
+}
+.btn-secondary:disabled { opacity: .5; cursor: default; }
