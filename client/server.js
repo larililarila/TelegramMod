@@ -1,5 +1,9 @@
 // TelegramMod client server: MTProto через GramJS + веб-интерфейс
-require('dotenv').config();
+// TGMOD_ENV_FILE позволяет десктоп-приложению читать .env из userData,
+// чтобы ключи не попадали в установщик.
+require('dotenv').config(
+  process.env.TGMOD_ENV_FILE ? { path: process.env.TGMOD_ENV_FILE } : undefined
+);
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +14,11 @@ const { NewMessage } = require('telegram/events');
 const { CustomFile } = require('telegram/client/uploads');
 
 const PORT = process.env.PORT || 8090;
+// По умолчанию слушаем только localhost: API без авторизации (чаты, отправка
+// сообщений) нельзя выставлять в локальную сеть открыто. Для доступа с
+// iPhone задай HOST=0.0.0.0 и TGMOD_TOKEN — тогда API потребует токен.
+const HOST = process.env.HOST || '127.0.0.1';
+const TOKEN = process.env.TGMOD_TOKEN || '';
 const API_ID = parseInt(process.env.TELEGRAM_API_ID || '0', 10);
 const API_HASH = process.env.TELEGRAM_API_HASH || '';
 
@@ -22,10 +31,17 @@ function loadJson(name, def) {
   try { return JSON.parse(fs.readFileSync(dataPath(name), 'utf8')); } catch { return def; }
 }
 function saveJson(name, val) {
-  fs.writeFileSync(dataPath(name), JSON.stringify(val, null, 2));
+  // атомарная запись: временный файл + rename, чтобы краш посреди записи
+  // не портил хранилище
+  const tmp = dataPath(name) + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(val, null, 2));
+  fs.renameSync(tmp, dataPath(name));
 }
 
-let settings = loadJson('settings.json', { hideOnline: false, noReadReceipts: false, keepDeleted: false });
+let settings = {
+  hideOnline: false, noReadReceipts: false, keepDeleted: false,
+  ...loadJson('settings.json', {}),
+};
 const deletedStore = loadJson('deleted.json', {}); // peerId -> [{id,text,date,out}]
 
 // ---------- состояние ----------
@@ -36,7 +52,21 @@ const sseClients = new Set();
 
 function broadcast(event, payload) {
   const data = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const res of sseClients) res.write(data);
+  for (const res of sseClients) {
+    try { res.write(data); } catch { sseClients.delete(res); }
+  }
+}
+
+// heartbeat, чтобы SSE-соединения не умирали молча на NAT/прокси
+setInterval(() => {
+  for (const res of sseClients) {
+    try { res.write(': ping\n\n'); } catch { sseClients.delete(res); }
+  }
+}, 25000).unref();
+
+function parsePeerId(raw) {
+  const s = String(raw || '').trim();
+  return /^-?\d+$/.test(s) ? s : null;
 }
 
 function errText(e) { return String((e && (e.errorMessage || e.message)) || e); }
@@ -52,7 +82,12 @@ async function getClient() {
     deviceModel: 'Hao Messenger',
     appVersion: '1.0',
   });
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (e) {
+    client = null; // не кешируем полуживой клиент: следующий запрос попробует снова
+    throw e;
+  }
 
   client.addEventHandler(async (event) => {
     try {
@@ -102,7 +137,7 @@ function serializeMessage(m) {
   const sender = m.sender;
   const out = {
     id: m.id,
-    peerId: String(m.chatId || m.peerId?.userId || m.senderId || ''),
+    peerId: String(m.chatId || m.peerId?.channelId || m.peerId?.chatId || m.peerId?.userId || m.senderId || ''),
     text: m.message || '',
     date: m.date,
     outgoing: !!m.out,
@@ -141,12 +176,16 @@ function serializeMessage(m) {
 
 // ---------- приложение ----------
 const app = express();
-app.use((req, res, next) => {
-  res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Headers', 'Content-Type');
-  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
+// CORS намеренно убран: раньше `Access-Control-Allow-Origin: *` позволял
+// любому сайту в браузере дергать API (читать чаты, отправлять сообщения).
+// Веб-интерфейс и API отдаются с одного origin, CORS не нужен.
+// Если задан TGMOD_TOKEN — все /api/* требуют заголовок x-tgmod-token
+// (для SSE и картинок токен также принимается в query ?token=).
+app.use('/api', (req, res, next) => {
+  if (!TOKEN) return next();
+  const given = req.headers['x-tgmod-token'] || req.query.token || '';
+  if (given === TOKEN) return next();
+  return res.status(401).json({ error: 'Требуется токен сервера (TGMOD_TOKEN)' });
 });
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -179,8 +218,10 @@ app.get('/api/state', async (req, res) => {
 // ---------- вход ----------
 app.post('/api/login/sendCode', async (req, res) => {
   try {
-    const phone = String(req.body.phone || '').trim();
-    if (!phone) return res.status(400).json({ error: 'Введите номер телефона' });
+    const phone = String((req.body || {}).phone || '').trim();
+    if (!/^\+?[0-9\s\-()]{7,20}$/.test(phone)) {
+      return res.status(400).json({ error: 'Проверьте номер телефона (формат +7...)' });
+    }
     const c = await getClient();
     const r = await c.sendCode({ apiId: API_ID, apiHash: API_HASH }, phone);
     state.phone = phone;
@@ -199,7 +240,7 @@ app.post('/api/login/sendCode', async (req, res) => {
 app.post('/api/login/signIn', async (req, res) => {
   try {
     const c = await getClient();
-    const code = String(req.body.code || '').trim();
+    const code = String((req.body || {}).code || '').trim();
     await c.invoke(new Api.auth.SignIn({
       phoneNumber: state.phone,
       phoneCodeHash: state.phoneCodeHash,
@@ -221,7 +262,7 @@ app.post('/api/login/password', async (req, res) => {
   try {
     const c = await getClient();
     const passwordInfo = await c.invoke(new Api.account.GetPassword());
-    const password = await computeCheck(passwordInfo, String(req.body.password || ''));
+    const password = await computeCheck(passwordInfo, String((req.body || {}).password || ''));
     await c.invoke(new Api.auth.CheckPassword({ password }));
     await afterLogin(res);
   } catch (e) {
@@ -244,8 +285,15 @@ app.post('/api/logout', async (req, res) => {
   try {
     if (client) await client.logOut();
   } catch {}
+  try {
+    if (client) await client.disconnect();
+  } catch {}
   client = null;
   entities.clear();
+  state.needsCode = false;
+  state.needsPassword = false;
+  state.phone = '';
+  state.phoneCodeHash = '';
   try { fs.unlinkSync(dataPath('session.txt')); } catch {}
   res.json({ ok: true });
 });
@@ -281,8 +329,9 @@ app.get('/api/chats', async (req, res) => {
 
 app.get('/api/messages', async (req, res) => {
   try {
+    const peer = parsePeerId(req.query.peer);
+    if (!peer) return res.status(400).json({ error: 'Некорректный peer' });
     const c = await getClient();
-    const peer = String(req.query.peer || '');
     const entity = entities.get(peer) || await c.getEntity(BigInt(peer));
     const msgs = (await c.getMessages(entity, { limit: 60 })).reverse();
 
@@ -291,11 +340,19 @@ app.get('/api/messages', async (req, res) => {
     const cur = msgs.map((m) => ({ id: m.id, text: m.message || '', date: m.date, out: !!m.out }));
     const prev = seen[peer] || [];
     const curIds = new Set(cur.map((m) => m.id));
-    const vanished = prev.filter((m) => !curIds.has(m.id));
+    // В seen лежат только последние 60: сообщения, выпавшие из окна (старше
+    // самого раннего в выборке), исчезли не из-за удаления — не считаем их.
+    const minCurId = cur.length ? Math.min(...cur.map((m) => m.id)) : Infinity;
+    const vanished = prev.filter((m) => m.id >= minCurId && !curIds.has(m.id));
     if (vanished.length) {
       if (settings.keepDeleted) {
-        deletedStore[peer] = (deletedStore[peer] || []).concat(vanished.map((m) => ({ ...m, deleted: true })));
-        saveJson('deleted.json', deletedStore);
+        const known = new Set((deletedStore[peer] || []).map((m) => m.id));
+        const fresh = vanished.filter((m) => !known.has(m.id))
+          .map((m) => ({ ...m, deleted: true }));
+        if (fresh.length) {
+          deletedStore[peer] = (deletedStore[peer] || []).concat(fresh);
+          saveJson('deleted.json', deletedStore);
+        }
       }
       broadcast('deleted', { peer, ids: vanished.map((m) => m.id) });
     }
@@ -323,9 +380,11 @@ app.get('/api/messages', async (req, res) => {
 
 app.post('/api/send', async (req, res) => {
   try {
+    const peer = parsePeerId((req.body || {}).peer);
+    if (!peer) return res.status(400).json({ error: 'Некорректный peer' });
+    const text = String((req.body || {}).text || '');
+    if (!text.trim()) return res.status(400).json({ error: 'Пустое сообщение' });
     const c = await getClient();
-    const peer = String(req.body.peer || '');
-    const text = String(req.body.text || '');
     const entity = entities.get(peer) || await c.getEntity(BigInt(peer));
     const m = await c.sendMessage(entity, { message: text });
     res.json({ ok: true, message: serializeMessage(m) });
@@ -410,7 +469,7 @@ app.get('/api/media/:peer/:msgId', async (req, res) => {
       fs.writeFileSync(file, buf);
     }
     res.set('Content-Type', mime);
-    res.set('Cache-Control', 'public, max-age=86400');
+    res.set('Cache-Control', 'private, max-age=86400');
     res.sendFile(file);
   } catch (e) {
     res.status(500).json({ error: errText(e) });
@@ -426,7 +485,8 @@ app.get('/api/contacts', async (req, res) => {
       name: entityName(u),
       username: u.username || '',
       phone: u.phone || '',
-      status: u.status ? 'в сети' : '',
+      // u.status — объект всегда truthy; онлайн только UserStatusOnline
+      status: u.status && u.status.className === 'UserStatusOnline' ? 'в сети' : '',
     }));
     res.json({ contacts });
   } catch (e) {
@@ -495,7 +555,8 @@ app.post('/api/cache/clear', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/calls', async (req, res) => {  try {
+app.get('/api/calls', async (req, res) => {
+  try {
     const c = await getClient();
     const r = await c.invoke(new Api.messages.Search({
       peer: new Api.InputPeerEmpty(),
@@ -537,8 +598,9 @@ app.get('/api/settings', (req, res) => res.json(settings));
 
 app.post('/api/settings', async (req, res) => {
   const prev = { ...settings };
+  const body = req.body || {};
   for (const k of ['hideOnline', 'noReadReceipts', 'keepDeleted']) {
-    if (k in req.body) settings[k] = !!req.body[k];
+    if (k in body) settings[k] = !!body[k];
   }
   saveJson('settings.json', settings);
   if (prev.hideOnline !== settings.hideOnline) {
@@ -555,7 +617,12 @@ app.get('/api/events', (req, res) => {
   req.on('close', () => sseClients.delete(res));
 });
 
-app.listen(PORT, () => {
-  console.log(`Hao Messenger client: http://localhost:${PORT}`);
+app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+
+app.listen(PORT, HOST, () => {
+  console.log(`Hao Messenger client: http://${HOST}:${PORT}`);
   if (!API_ID || !API_HASH) console.log('! TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы (см. README)');
+  if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !TOKEN) {
+    console.log('! ВНИМАНИЕ: сервер виден из сети без токена. Задайте TGMOD_TOKEN или HOST=127.0.0.1');
+  }
 });
