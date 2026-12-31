@@ -1,39 +1,65 @@
-"""Генерирует иконку TelegramMod (градиентный круг + бумажный самолётик)."""
-from PIL import Image, ImageDraw, ImageOps, ImageFilter
+"""Нарезает все размеры иконки из мастера icon-1024.png в корне репозитория.
 
-S = 1024
-CX, CY = S // 2, S // 2
+Мастер (новая иконка: стеклянный призрак + бумажный самолётик на тёмном фоне)
+рисуется скриптом make_icon.ps1 (PowerShell/.NET, без зависимостей).
+Этот скрипт — альтернатива для macOS/Linux: берёт готовый мастер и только
+раскладывает производные размеры + собирает desktop/icon.ico.
 
-# --- фон с лёгким свечением ---
-bg = Image.new("RGB", (S, S), "#0e1621")
-glow = Image.new("L", (S, S), 0)
-ImageDraw.Draw(glow).ellipse(
-    [CX - 430, CY - 430, CX + 430, CY + 430], fill=80)
-glow = glow.filter(ImageFilter.GaussianBlur(140))
-bg = Image.composite(Image.new("RGB", (S, S), "#1c2740"), bg, glow)
+    python3 make_icon.py
+"""
+import os
 
-# --- градиентный круг ---
-grad = Image.linear_gradient("L").rotate(-45, expand=1).crop((128, 128, 384, 384)).resize((S, S))
-grad = ImageOps.colorize(grad, black="#5b8def", white="#8b5cf6")
+from PIL import Image
 
-mask = Image.new("L", (S, S), 0)
-ImageDraw.Draw(mask).ellipse([CX - 330, CY - 330, CX + 330, CY + 330], fill=255)
-bg.paste(grad, (0, 0), mask)
+BASE = os.path.dirname(os.path.abspath(__file__))
+MASTER = os.path.join(BASE, "icon-1024.png")
 
-# --- бумажный самолётик ---
-d = ImageDraw.Draw(bg)
-p1 = (CX + 175, CY - 125)   # нос
-p2 = (CX - 175, CY + 20)    # левый край
-p3 = (CX - 20, CY + 75)     # выемка
-p4 = (CX + 60, CY + 155)    # хвост
-d.polygon([p1, p2, p3], fill="#ffffff")
-d.polygon([p1, p3, p4], fill="#cdd6ff")
 
-bg.save("icon-1024.png")
+def save(img, size, *parts):
+    out = os.path.join(BASE, *parts)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    img.resize((size, size), Image.LANCZOS).save(out)
+    print(" ", os.path.join(*parts), f"({size})")
 
-# остальные размеры
-for size, name in [(180, "apple-touch-icon.png"), (192, "icon-192.png"), (512, "icon-512.png")]:
-    bg.resize((size, size), Image.LANCZOS).save(name)
 
-bg.resize((64, 64), Image.LANCZOS).save("favicon.png")
-print("icons done")
+def main():
+    img = Image.open(MASTER).convert("RGB")
+
+    save(img, 512, "icon-512.png")
+    save(img, 192, "icon-192.png")
+    save(img, 180, "apple-touch-icon.png")
+    save(img, 64, "favicon.png")
+
+    save(img, 512, "client", "public", "icon-512.png")
+    save(img, 192, "client", "public", "icon-192.png")
+    save(img, 180, "client", "public", "apple-touch-icon.png")
+    save(img, 64, "client", "public", "favicon.png")
+
+    save(img, 512, "direct", "icon-512.png")
+    save(img, 192, "direct", "icon-192.png")
+    save(img, 180, "direct", "apple-touch-icon.png")
+    save(img, 64, "direct", "favicon.png")
+
+    webapp = ("iphone-wrapper", "Sources", "WebApp")
+    save(img, 512, *webapp, "icon-512.png")
+    save(img, 192, *webapp, "icon-192.png")
+    save(img, 180, *webapp, "apple-touch-icon.png")
+    save(img, 64, *webapp, "favicon.png")
+
+    # iOS: обёртка с WebView и нативное SwiftUI-приложение
+    save(img, 1024, "iphone-wrapper", "Sources", "Assets.xcassets",
+         "AppIcon.appiconset", "Icon-1024.png")
+    save(img, 1024, "Sources", "Assets.xcassets",
+         "AppIcon.appiconset", "Icon-1024.png")
+
+    ico_path = os.path.join(BASE, "desktop", "icon.ico")
+    img.resize((256, 256), Image.LANCZOS).save(
+        ico_path, format="ICO",
+        sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+    )
+    print("  desktop/icon.ico")
+    print("icons done")
+
+
+if __name__ == "__main__":
+    main()
