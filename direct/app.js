@@ -148,37 +148,57 @@ function withTimeout(promise, ms, message) {
     new Promise((_, rej) => setTimeout(() => rej(new Error(message)), ms)),
   ]);
 }
+let clientPromise = null;
+function setStage(text) {
+  const el = $('loginStage');
+  if (el) el.textContent = text || '';
+}
 function resetClient() {
   const c = client;
   client = null;
+  clientPromise = null;
+  setStage('');
   if (c) {
     try { const p = c.disconnect(); if (p && p.catch) p.catch(() => {}); } catch {}
   }
 }
 
-async function ensureClient() {
-  if (client) return client;
+// Одно соединение на всё приложение: если ensureClient() вызвали одновременно
+// из автоподключения при старте и по клику «Продолжить», второй вызов ждёт
+// тот же промис. Раньше в этой гонке создавались ДВА клиента с одной сессией,
+// и запрос кода зависал.
+function ensureClient() {
+  if (client) return Promise.resolve(client);
+  if (clientPromise) return clientPromise;
+  clientPromise = connectClient().catch((e) => { clientPromise = null; throw e; });
+  return clientPromise;
+}
+
+async function connectClient() {
   const { apiId, apiHash } = readKeys();
   if (!apiId || !apiHash) {
-    throw new Error('Введи TELEGRAM_API_ID и TELEGRAM_API_HASH (my.telegram.org → API development tools)');
+    throw new Error('Не настроены ключи приложения (EMBEDDED_API_* в коде)');
   }
   saveKeys(apiId, apiHash);
   const saved = localStorage.getItem('tg-session') || '';
   const c = new TelegramClient(new StringSession(saved), apiId, apiHash, {
-    connectionRetries: 3,
+    connectionRetries: 2,
     deviceModel: 'Hao Messenger Web',
     appVersion: '1.1',
   });
+  setStage('Подключение к Telegram…');
   try {
     // Таймаут: без него кнопка «Продолжить» может висеть молча, если
     // соединение не устанавливается (плохая сеть, блокировки и т.п.).
-    await withTimeout(c.connect(), 45000,
-      'Не удалось подключиться к Telegram за 45 секунд. Проверь интернет и попробуй ещё раз.');
+    await withTimeout(c.connect(), 30000,
+      'Не удалось подключиться к Telegram за 30 секунд. Проверь интернет и попробуй ещё раз.');
   } catch (e) {
     try { const p = c.disconnect(); if (p && p.catch) p.catch(() => {}); } catch {}
+    setStage('');
     throw e; // клиент не кешируем: следующий клик попробует снова
   }
   client = c;
+  setStage('Подключено к Telegram');
 
   client.addEventHandler(async (event) => {
     try {
@@ -360,12 +380,25 @@ $('sendCodeBtn').onclick = async () => {
   btn.dataset.busy = '1';
   btn.textContent = 'Подключение…';
   try {
-    const c = await ensureClient();
-    btn.textContent = 'Отправка кода…';
+    let c = await ensureClient();
     const { apiId, apiHash } = readKeys();
     const phone = fullPhone();
-    const r = await withTimeout(c.sendCode({ apiId, apiHash }, phone), 30000,
-      'Telegram не ответил за 30 секунд. Соединение сброшено — нажми «Продолжить» ещё раз.');
+    const TIMEOUT_MSG = 'Telegram не ответил за 20 секунд.';
+    btn.textContent = 'Отправка кода…';
+    setStage('Запрашиваем код у Telegram…');
+    let r;
+    try {
+      r = await withTimeout(c.sendCode({ apiId, apiHash }, phone), 20000, TIMEOUT_MSG);
+    } catch (e) {
+      if (!errText(e).includes('не ответил')) throw e;
+      // Зависший запрос мог отравить соединение: сбрасываем и повторяем один раз на свежем.
+      resetClient();
+      btn.textContent = 'Повторное подключение…';
+      setStage('Соединение зависло — подключаемся заново…');
+      c = await ensureClient();
+      btn.textContent = 'Отправка кода…';
+      r = await withTimeout(c.sendCode({ apiId, apiHash }, phone), 20000, TIMEOUT_MSG);
+    }
     pendingPhone = phone;
     pendingHash = r.phoneCodeHash;
     showStep('stepCode');
@@ -374,6 +407,7 @@ $('sendCodeBtn').onclick = async () => {
       : 'Код отправлен по SMS';
   } catch (e) {
     if (errText(e).includes('не ответил')) resetClient(); // зависший запрос мог отравить соединение
+    setStage('');
     loginError(errText(e));
   } finally {
     delete btn.dataset.busy;
