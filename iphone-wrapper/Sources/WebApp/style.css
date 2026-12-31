@@ -316,33 +316,38 @@ body.glass .theme-preview {
 .service { align-self: center; color: var(--sub); font-size: 12.5px; margin: 4px 0; }
 
 /* ================= ВХОД: ТЕЛЕФОН (как в Swiftgram) ================= */
+html, body { max-width: 100%; overflow-x: hidden; }
+.login-card { min-width: 0; }
+.login-step { width: 100%; min-width: 0; box-sizing: border-box; }
 .login-phone-emoji { font-size: 88px; line-height: 1; margin-bottom: 14px; }
 .country-row {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; box-sizing: border-box;
   border-bottom: 1px solid rgba(255,255,255,.14); padding: 4px 2px;
 }
 .country-select {
   flex: 1; -webkit-appearance: none; appearance: none; min-width: 0;
   background: transparent; border: 0; outline: none; cursor: pointer;
   color: var(--text); font-family: inherit; font-size: 20px; padding: 10px 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.country-row .chev { pointer-events: none; }
+.country-row .chev { pointer-events: none; flex: none; }
 .phone-row {
-  display: flex; align-items: center; gap: 14px;
+  display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; box-sizing: border-box;
   border-bottom: 1px solid rgba(255,255,255,.14); padding: 4px 2px;
 }
-.phone-prefix { font-size: 24px; font-weight: 600; min-width: 54px; }
+.phone-prefix { font-size: 22px; font-weight: 600; flex: none; }
 .phone-divider { width: 1px; height: 34px; background: rgba(255,255,255,.18); flex: none; }
 .phone-input {
-  flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
-  color: var(--text); font-family: inherit; font-size: 24px; letter-spacing: 1px; padding: 10px 0;
+  flex: 1; min-width: 0; width: 100%; background: transparent; border: 0; outline: none;
+  color: var(--text); font-family: inherit; font-size: 22px; letter-spacing: 1px; padding: 10px 0;
 }
 .phone-input::placeholder { color: var(--sub); }
 .sync-row {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-width: 0; box-sizing: border-box;
   font-size: 17px; padding: 10px 2px; cursor: pointer;
 }
-.sync-row .switch { cursor: pointer; }
+.sync-row .switch { cursor: pointer; flex: none; }
 .btn-primary:disabled {
   background: var(--card); color: var(--sub); transform: none; cursor: default;
 }
