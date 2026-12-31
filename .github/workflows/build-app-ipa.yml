@@ -44,22 +44,23 @@ jobs:
           codesign --force --deep --sign - Payload/TelegramModApp.app
           codesign -dv Payload/TelegramModApp.app 2>&1 | head -3
           chmod +x Payload/TelegramModApp.app/TelegramModApp
-          zip -r HaoMessenger-adhoc.ipa Payload
-          ls -la HaoMessenger-adhoc.ipa
+          zip -r HaoMessenger.ipa Payload
+          ls -la HaoMessenger.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: HaoMessenger-ipa
-          path: iphone-wrapper/HaoMessenger-adhoc.ipa
+          path: iphone-wrapper/HaoMessenger.ipa
           retention-days: 30
 
       - name: Publish IPA to release app-v1.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          IPA=iphone-wrapper/HaoMessenger-adhoc.ipa
+          IPA=iphone-wrapper/HaoMessenger.ipa
           gh release upload app-v1.1 "$IPA" --clobber || \
             gh release create app-v1.1 "$IPA" \
               --title "Hao Messenger for iPhone (IPA) v1.1" \
               --notes "IPA со встроенной прямой версией клиента: работает без сервера на ПК, подключается к Telegram сама. Перед установкой подпиши через Sideloadly/AltStore."
+          gh release delete-asset app-v1.1 HaoMessenger-adhoc.ipa --yes || true
