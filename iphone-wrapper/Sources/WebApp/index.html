@@ -17,13 +17,25 @@
 <!-- ================= ВХОД ================= -->
 <div id="login" class="login-wrap">
   <div class="login-card">
-    <div class="login-logo"><img src="icon-192.png" alt="Hao Messenger"></div>
-    <h1>Hao Messenger</h1>
-    <p class="login-sub" id="loginSub">Прямое подключение к Telegram — сервер на ПК не нужен</p>
+    <div class="login-phone-emoji">☎️</div>
+    <h1 id="loginTitle">Телефон</h1>
+    <p class="login-sub" id="loginSub">Проверьте код страны и введите свой номер телефона.</p>
 
     <div id="stepPhone" class="login-step">
-      <input id="phoneInput" class="field" placeholder="+7 999 123-45-67" inputmode="tel" autocomplete="tel">
-      <button id="sendCodeBtn" class="btn-primary">Получить код</button>
+      <div class="country-row">
+        <select id="countrySelect" class="country-select" aria-label="Страна"></select>
+        <span class="chev">›</span>
+      </div>
+      <div class="phone-row">
+        <span id="phonePrefix" class="phone-prefix">+7</span>
+        <span class="phone-divider"></span>
+        <input id="phoneInput" class="phone-input" placeholder="000 000 0000" inputmode="tel" autocomplete="tel">
+      </div>
+      <div class="sync-row">
+        <span>Синхронизировать контакты</span>
+        <div class="switch on" id="syncContactsSwitch" role="switch" aria-checked="true" tabindex="0"></div>
+      </div>
+      <button id="sendCodeBtn" class="btn-primary" disabled>Продолжить</button>
     </div>
 
     <div id="stepCode" class="login-step hidden">
