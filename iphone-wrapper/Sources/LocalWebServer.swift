@@ -115,10 +115,10 @@ final class LocalWebServer: ObservableObject {
     private func bundleFile(named name: String) -> URL? {
         let ext = (name as NSString).pathExtension
         let base = (name as NSString).deletingPathExtension
-        if let url = Bundle.main.url(forResource: base, ofType: ext, subdirectory: "WebApp") {
+        if let url = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: "WebApp") {
             return url
         }
-        if let url = Bundle.main.url(forResource: base, ofType: ext) {
+        if let url = Bundle.main.url(forResource: base, withExtension: ext) {
             return url
         }
         // Запасной вариант: ищем файл с таким именем в любом месте бандла —
