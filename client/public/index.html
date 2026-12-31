@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#0b1020">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,7 +17,7 @@
 <!-- ================= ВХОД ================= -->
 <div id="login" class="login-wrap">
   <div class="login-card">
-    <div class="login-logo">✈</div>
+    <div class="login-logo"><img src="icon-192.png" alt="Hao Messenger"></div>
     <h1>Hao Messenger</h1>
     <p class="login-sub" id="loginSub">Вход в аккаунт Telegram</p>
 
@@ -42,6 +42,7 @@
 
     <div id="serverRow" class="server-row hidden">
       <input id="serverInput" class="field small" placeholder="http://192.168.0.143:8090">
+      <input id="tokenInput" class="field small" placeholder="Токен сервера (если задан)">
       <button id="serverSave" class="btn-small">OK</button>
     </div>
 
@@ -58,7 +59,7 @@
   <!-- ЧАТЫ -->
   <section id="screenChats" class="tab-screen">
     <header class="top-head">
-      <button class="pill-btn">Изм.</button>
+      <span style="width:40px"></span>
       <div class="head-title">Чаты</div>
       <button class="round-btn" id="newChatBtn" title="Новое сообщение">✎</button>
     </header>
@@ -69,9 +70,9 @@
   <!-- КОНТАКТЫ -->
   <section id="screenContacts" class="tab-screen hidden">
     <header class="top-head">
-      <button class="round-btn">☰</button>
+      <span style="width:40px"></span>
       <div class="head-title">Контакты</div>
-      <button class="round-btn" id="inviteBtn">+</button>
+      <span style="width:40px"></span>
     </header>
     <div class="search-wrap"><input class="search" id="contactSearch" placeholder="Поиск"></div>
     <div id="contactList" class="list"></div>
@@ -80,9 +81,9 @@
   <!-- ЗВОНКИ -->
   <section id="screenCalls" class="tab-screen hidden">
     <header class="top-head">
-      <button class="pill-btn">Изм.</button>
+      <span style="width:40px"></span>
       <div class="head-title">Звонки</div>
-      <button class="round-btn">＋</button>
+      <span style="width:40px"></span>
     </header>
     <div id="callList" class="list"></div>
   </section>
@@ -117,7 +118,7 @@
     <div id="messages" class="messages"></div>
     <div class="composer">
       <button id="attachBtn" class="icon-btn" title="Фото/видео">📎</button>
-      <input id="fileInput" type="file" accept="image/*,video/*" multiple hidden>
+      <input id="fileInput" type="file" accept="image/*,video/*,audio/*,.pdf,.zip,.txt,.doc,.docx,.xls,.xlsx" multiple hidden>
       <input id="msgInput" class="msg-input" placeholder="Сообщение">
       <button id="micBtn" class="icon-btn" title="Голосовое">🎤</button>
       <button id="camBtn" class="icon-btn" title="Видео-сообщение">🎥</button>

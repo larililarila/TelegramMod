@@ -32,7 +32,13 @@ input { font-family: inherit; }
 .login-logo {
   width: 84px; height: 84px; margin: 0 auto 18px; border-radius: 50%;
   background: linear-gradient(135deg, #5b8def, #8b5cf6);
-  display: grid; place-items: center; font-size: 38px;
+  display: grid; place-items: center; font-size: 38px; overflow: hidden;
+}
+.login-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* энергосбережение: отключает анимации интерфейса */
+body.no-anim *, body.no-anim *::before, body.no-anim *::after {
+  animation: none !important; transition: none !important;
 }
 .login-card h1 { margin: 0 0 6px; font-size: 28px; }
 .login-sub { color: var(--sub); margin: 0 0 26px; font-size: 15px; }
@@ -55,7 +61,7 @@ input { font-family: inherit; }
   background: rgba(251,191,107,.08); border: 1px solid rgba(251,191,107,.25);
   border-radius: 12px; padding: 10px 12px;
 }
-.server-row { display: flex; gap: 8px; margin-top: 14px; }
+.server-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .field.small { padding: 10px 12px; font-size: 14px; flex: 1; }
 .btn-small {
   border: 0; border-radius: 12px; padding: 10px 16px;
@@ -292,3 +298,19 @@ body.glass .theme-preview {
   .tab { padding: 7px 9px; }
   .tab span:last-child { font-size: 9.5px; }
 }
+
+/* ================= МЕДИА И СЛУЖЕБНЫЕ ЭЛЕМЕНТЫ ================= */
+.m-photo, .m-video { max-width: 100%; border-radius: 12px; display: block; }
+.m-sticker { width: 128px; height: 128px; object-fit: contain; display: block; }
+.m-audio { width: 100%; max-width: 280px; }
+.m-file { color: var(--accent); word-break: break-all; }
+.m-other { color: var(--sub); font-size: 14px; padding: 4px 0; }
+.m-media-ph {
+  background: var(--card2, #2c2c2e); color: var(--sub);
+  padding: 10px 14px; border-radius: 12px; font-size: 13px; text-align: center;
+}
+.date-divider {
+  align-self: center; background: rgba(44,44,46,.8); color: var(--sub);
+  font-size: 12px; padding: 4px 12px; border-radius: 999px; margin: 6px 0;
+}
+.service { align-self: center; color: var(--sub); font-size: 12.5px; margin: 4px 0; }

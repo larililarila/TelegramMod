@@ -8,11 +8,23 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => (
 // адрес сервера клиента (если интерфейс открыт не с него, например с GitHub Pages)
 let API_BASE = (localStorage.getItem('serverUrl') || '').replace(/\/+$/, '');
 
+// токен сервера (TGMOD_TOKEN на сервере), если задан: заголовок для fetch,
+// ?token= — для EventSource и <img>, куда заголовок поставить нельзя
+let TOKEN = localStorage.getItem('tgmodToken') || '';
+function apiUrl(path) {
+  if (!TOKEN) return API_BASE + path;
+  return API_BASE + path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
+}
+
 const api = async (path, opts) => {
   try {
-    const r = await fetch(API_BASE + path, opts
-      ? { headers: { 'Content-Type': 'application/json' }, ...opts }
-      : undefined);
+    const init = opts ? { ...opts } : {};
+    init.headers = {
+      ...((opts && opts.headers) || {}),
+      'Content-Type': 'application/json',
+      ...(TOKEN ? { 'x-tgmod-token': TOKEN } : {}),
+    };
+    const r = await fetch(API_BASE + path, init);
     return await r.json();
   } catch {
     return { error: 'server_unreachable' };
@@ -52,7 +64,7 @@ function fmtTime(ms) {
 }
 function avatarHTML(id, name, cls = '') {
   const img = id
-    ? `<img src="${API_BASE}/api/avatar/${encodeURIComponent(id)}" alt="" loading="lazy" onerror="this.remove()">`
+    ? `<img src="${apiUrl(`/api/avatar/${encodeURIComponent(id)}`)}" alt="" loading="lazy" onerror="this.remove()">`
     : '';
   return `<div class="avatar ${cls}" style="background:${avatarColor(name)}">${esc(initials(name))}${img}</div>`;
 }
@@ -136,6 +148,9 @@ function switchTab(name) {
 document.querySelectorAll('#tabbar .tab[data-tab]').forEach((btn) => {
   btn.onclick = () => switchTab(btn.dataset.tab);
 });
+if ($('tabSearch')) {
+  $('tabSearch').onclick = () => { switchTab('chats'); $('chatSearch').focus(); };
+}
 
 // ---------- чаты ----------
 async function loadChats() {
@@ -178,7 +193,7 @@ async function openChat(chat) {
   state.peer = chat;
   $('chatView').classList.remove('hidden');
   $('chatTitle').textContent = chat.title;
-  $('chatAvatar').innerHTML = `${esc(initials(chat.title))}<img src="${API_BASE}/api/avatar/${encodeURIComponent(chat.id)}" alt="" onerror="this.remove()">`;
+  $('chatAvatar').innerHTML = `${esc(initials(chat.title))}<img src="${apiUrl(`/api/avatar/${encodeURIComponent(chat.id)}`)}" alt="" onerror="this.remove()">`;
   $('chatAvatar').style.background = avatarColor(chat.title);
   $('chatStatus').textContent = 'Telegram';
   $('messages').innerHTML = '';
@@ -188,8 +203,10 @@ async function openChat(chat) {
 
 async function loadMessages() {
   if (!state.peer) return;
-  const r = await api('/api/messages?peer=' + encodeURIComponent(state.peer.id));
+  const peerId = state.peer.id;
+  const r = await api('/api/messages?peer=' + encodeURIComponent(peerId));
   if (r.error) return;
+  if (!state.peer || state.peer.id !== peerId) return; // пока грузили — открыли другой чат
   $('messages').innerHTML = '';
   resetGrouping();
   for (const m of r.messages || []) addMessage(m);
@@ -216,7 +233,7 @@ function dayLabel(unix) {
 }
 
 function mediaHTML(m) {
-  const src = `${API_BASE}/api/media/${encodeURIComponent(m.peerId)}/${m.id}`;
+  const src = apiUrl(`/api/media/${encodeURIComponent(m.peerId)}/${m.id}`);
   switch (m.mediaType) {
     case 'photo': return `<img class="m-photo" src="${src}" loading="lazy" alt="" onclick="window.open(this.src)">`;
     case 'sticker': return `<img class="m-sticker" src="${src}" loading="lazy" alt="">`;
@@ -297,7 +314,10 @@ async function sendMessage() {
   $('msgInput').value = '';
   const r = await api('/api/send', { method: 'POST', body: JSON.stringify({ peer: state.peer.id, text }) });
   if (r.ok) addMessage(r.message);
-  else { $('msgInput').value = text; loginError(r.error); }
+  else {
+    $('msgInput').value = text;
+    $('chatStatus').textContent = 'Ошибка: ' + (r.error || 'не отправлено');
+  }
 }
 $('sendBtn').onclick = sendMessage;
 $('msgInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
@@ -317,11 +337,15 @@ async function uploadMedia(blob, kind, name) {
   });
   const r = await fetch(`${API_BASE}/api/send-media/${encodeURIComponent(state.peer.id)}?${q}`, {
     method: 'POST',
-    headers: { 'Content-Type': blob.type || 'application/octet-stream' },
+    headers: {
+      'Content-Type': blob.type || 'application/octet-stream',
+      ...(TOKEN ? { 'x-tgmod-token': TOKEN } : {}),
+    },
     body: blob,
   }).then((x) => x.json()).catch(() => ({ error: 'Нет связи с сервером' }));
   $('chatStatus').textContent = 'Telegram';
   if (r.error) {
+    if (caption && !$('msgInput').value) $('msgInput').value = caption;
     // видео-сообщение не принялось сервером — отправляем как обычное видео
     if (kind === 'video-note') return uploadMedia(blob, 'video', 'video.mp4');
     alert('Не отправлено: ' + r.error);
@@ -412,7 +436,7 @@ function renderContacts(filter = '') {
       ${avatarHTML(c.id, c.name)}
       <div class="row-main">
         <div class="row-title">${esc(c.name)}</div>
-        <div class="row-sub">${esc(c.username ? '@' + c.username : c.phone || '')}</div>
+        <div class="row-sub">${esc(c.username ? '@' + c.username : c.phone || '')}${c.status ? ' • ' + esc(c.status) : ''}</div>
       </div>
     </div>`).join('');
   list.querySelectorAll('.row').forEach((row) => {
@@ -533,8 +557,13 @@ function bindToggles() {
       const on = lsGet(sw.dataset.key) !== '1';
       localStorage.setItem(sw.dataset.key, on ? '1' : '0');
       sw.classList.toggle('on', on);
+      if (sw.dataset.key === 'energySave') applyEnergy();
     };
   });
+}
+
+function applyEnergy() {
+  document.body.classList.toggle('no-anim', lsGet('energySave') === '1');
 }
 
 function infoHTML(text) {
@@ -639,7 +668,6 @@ function appearanceHTML() {
       ${rowStatic('#ff375f', '🎨', 'Персональные цвета')}
     </div>
     <div class="settings-card">
-      <div class="settings-row"><div class="s-label">Ночной режим</div><div class="switch on"></div></div>
       <div class="settings-row"><div class="s-label">Жидкое стекло</div><div class="switch ${glassOn() ? 'on' : ''}" id="glassToggle"></div></div>
     </div>
     <div class="settings-card">
@@ -723,7 +751,7 @@ async function logout() {
 
 // ---------- события сервера ----------
 function connectEvents() {
-  const es = new EventSource(API_BASE + '/api/events');
+  const es = new EventSource(apiUrl('/api/events'));
   es.addEventListener('message', (ev) => {
     try {
       const m = JSON.parse(ev.data);
@@ -740,8 +768,10 @@ function connectEvents() {
       }
     } catch {}
   });
-  es.addEventListener('deleted', () => {
-    if (state.peer && !$('chatView').classList.contains('hidden')) loadMessages();
+  es.addEventListener('deleted', (ev) => {
+    let peer = null;
+    try { peer = JSON.parse(ev.data).peer; } catch {}
+    if (state.peer && state.peer.id === peer && !$('chatView').classList.contains('hidden')) loadMessages();
   });
 }
 
@@ -749,17 +779,27 @@ function connectEvents() {
 (async function boot() {
   applyTheme(localStorage.getItem('theme') || 'night');
   applyGlass(glassOn());
+  applyEnergy();
+
+  // токен из ?token= (удобно для iPhone-обёртки: адрес с токеном один раз)
+  const qsToken = new URLSearchParams(location.search).get('token');
+  if (qsToken) {
+    TOKEN = qsToken;
+    localStorage.setItem('tgmodToken', qsToken);
+  }
 
   // поле адреса сервера, если интерфейс открыт не с сервера (например, с GitHub Pages)
   const host = location.hostname;
   const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(host);
   const remote = location.protocol === 'file:' || (!isIp && host !== 'localhost' && host !== '127.0.0.1');
-  if (remote || API_BASE) {
+  if (remote || API_BASE || TOKEN) {
     $('serverRow').classList.remove('hidden');
     $('serverInput').value = API_BASE;
+    if ($('tokenInput')) $('tokenInput').value = TOKEN;
   }
   $('serverSave').onclick = () => {
     localStorage.setItem('serverUrl', $('serverInput').value.trim());
+    localStorage.setItem('tgmodToken', $('tokenInput') ? $('tokenInput').value.trim() : '');
     location.reload();
   };
 
