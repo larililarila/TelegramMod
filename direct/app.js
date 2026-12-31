@@ -411,7 +411,7 @@ $('sendCodeBtn').onclick = async () => {
     pendingHash = r.phoneCodeHash;
     showStep('stepCode');
     $('codeHint').textContent = r.isCodeViaApp
-      ? 'Код отправлен в приложение Telegram'
+      ? 'Код отправлен в приложение Telegram (служебное сообщение с кодом), а не по SMS. Если его там нет — нажми «Отправить по SMS».'
       : 'Код отправлен по SMS';
   } catch (e) {
     if (errText(e).includes('не ответил')) resetClient(); // зависший запрос мог отравить соединение
@@ -421,6 +421,29 @@ $('sendCodeBtn').onclick = async () => {
     delete btn.dataset.busy;
     btn.textContent = 'Продолжить';
     updateContinueBtn();
+  }
+};
+
+$('smsBtn').onclick = async () => {
+  loginError('');
+  if (!pendingPhone) return loginError('Сначала запроси код кнопкой «Продолжить»');
+  const btn = $('smsBtn');
+  btn.disabled = true;
+  try {
+    const c = await ensureClient();
+    const { apiId, apiHash } = readKeys();
+    // forceSMS: GramJS сам вызовет ResendCode, если код ушёл только в приложение
+    const r = await withTimeout(c.sendCode({ apiId, apiHash }, pendingPhone, true), 20000,
+      'Telegram не ответил за 20 секунд. Попробуй ещё раз.');
+    pendingHash = r.phoneCodeHash;
+    $('codeHint').textContent = r.isCodeViaApp
+      ? 'Telegram снова отправил код в приложение, а не по SMS. Подожди минуту и попробуй ещё раз.'
+      : 'Код отправлен по SMS';
+  } catch (e) {
+    if (errText(e).includes('не ответил')) resetClient();
+    loginError(friendlyError(e));
+  } finally {
+    btn.disabled = false;
   }
 };
 
