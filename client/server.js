@@ -79,6 +79,7 @@ async function getClient() {
   try { session = fs.readFileSync(dataPath('session.txt'), 'utf8'); } catch {}
   client = new TelegramClient(new StringSession(session), API_ID, API_HASH, {
     connectionRetries: 3,
+    floodSleepThreshold: 5,
     deviceModel: 'Hao Messenger',
     appVersion: '1.0',
   });
