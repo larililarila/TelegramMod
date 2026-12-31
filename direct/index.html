@@ -128,16 +128,7 @@
   </nav>
 </div>
 
-<script>
-  // Если GramJS с CDN не загрузится (нет сети / CDN лежит) — честно скажем об этом,
-  // а не покажем молча мёртвую страницу.
-  setTimeout(function () {
-    if (!window.__tgDirectBooted) {
-      var e = document.getElementById('loginError');
-      if (e) e.textContent = 'Не удалось загрузить GramJS с CDN (esm.sh). Проверь интернет и обнови страницу.';
-    }
-  }, 9000);
-</script>
-<script type="module" src="app.js"></script>
+<!-- app-bundle.js: GramJS собран локально (esbuild), CDN не нужен -->
+<script type="module" src="app-bundle.js"></script>
 </body>
 </html>
