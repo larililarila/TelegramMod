@@ -75,6 +75,12 @@ function fmtTime(ms) {
   return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 function errText(e) { return String((e && (e.errorMessage || e.message)) || e); }
+function friendlyError(e) {
+  const t = errText(e);
+  const m = t.match(/FLOOD_WAIT_(\d+)/i);
+  if (m) return `Telegram временно ограничил запросы. Подожди ${m[1]} сек. и попробуй ещё раз.`;
+  return t;
+}
 function entityName(entity) {
   if (!entity) return '';
   if (entity.title) return entity.title;
@@ -183,6 +189,8 @@ async function connectClient() {
   const saved = localStorage.getItem('tg-session') || '';
   const c = new TelegramClient(new StringSession(saved), apiId, apiHash, {
     connectionRetries: 2,
+    // Не спать молча при FLOOD_WAIT от Telegram: ошибка сразу наружу
+    floodSleepThreshold: 5,
     deviceModel: 'Hao Messenger Web',
     appVersion: '1.1',
   });
@@ -408,7 +416,7 @@ $('sendCodeBtn').onclick = async () => {
   } catch (e) {
     if (errText(e).includes('не ответил')) resetClient(); // зависший запрос мог отравить соединение
     setStage('');
-    loginError(errText(e));
+    loginError(friendlyError(e));
   } finally {
     delete btn.dataset.busy;
     btn.textContent = 'Продолжить';
@@ -434,7 +442,7 @@ $('signInBtn').onclick = async () => {
   } catch (e) {
     if (errText(e).includes('SESSION_PASSWORD_NEEDED')) return showStep('stepPassword');
     if (errText(e).includes('не ответил')) resetClient();
-    loginError(errText(e));
+    loginError(friendlyError(e));
   } finally {
     btn.disabled = false;
     btn.textContent = 'Войти';
@@ -456,7 +464,7 @@ $('passwordBtn').onclick = async () => {
     await afterLogin();
   } catch (e) {
     if (errText(e).includes('не ответил')) resetClient();
-    loginError(errText(e));
+    loginError(friendlyError(e));
   } finally {
     btn.disabled = false;
     btn.textContent = 'Войти';
