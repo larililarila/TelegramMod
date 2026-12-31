@@ -32,6 +32,13 @@ const LS = {
   del(key) { try { localStorage.removeItem(key); } catch {} },
 };
 
+// Вшитые ключи приложения Hao Messenger: используются, пока пользователь
+// не введёт свои. Внимание: ключи уезжают в публичный репозиторий и в IPA —
+// любой может их вытащить из бандла. При злоупотреблении квотой пересоздай
+// приложение на my.telegram.org и замени эти две строки.
+const EMBEDDED_API_ID = '31609644';
+const EMBEDDED_API_HASH = '59610d2be133ee7cc22d496b21cc7a71';
+
 let settings = { hideOnline: false, noReadReceipts: false, keepDeleted: false, ...LS.get('tg-settings', {}) };
 let deletedStore = LS.get('tg-deleted', {});
 function saveSettings() { LS.set('tg-settings', settings); }
@@ -111,9 +118,10 @@ let pendingPhone = '';
 let pendingHash = '';
 
 function readKeys() {
-  const apiId = parseInt(
-    ($('apiIdInput') && $('apiIdInput').value.trim()) || localStorage.getItem('tg-api-id') || '0', 10);
-  const apiHash = ($('apiHashInput') && $('apiHashInput').value.trim()) || localStorage.getItem('tg-api-hash') || '';
+  // Полей ввода ключей в интерфейсе нет: берём сохранённые в браузере,
+  // иначе — вшитые ключи приложения (EMBEDDED_API_* выше).
+  const apiId = parseInt(localStorage.getItem('tg-api-id') || EMBEDDED_API_ID, 10);
+  const apiHash = localStorage.getItem('tg-api-hash') || EMBEDDED_API_HASH;
   return { apiId, apiHash };
 }
 function saveKeys(apiId, apiHash) {
@@ -1072,9 +1080,6 @@ function onNewMessage(m) {
   applyTheme(localStorage.getItem('theme') || 'night');
   applyGlass(glassOn());
   applyEnergy();
-
-  if ($('apiIdInput')) $('apiIdInput').value = localStorage.getItem('tg-api-id') || '';
-  if ($('apiHashInput')) $('apiHashInput').value = localStorage.getItem('tg-api-hash') || '';
 
   const { apiId, apiHash } = readKeys();
   if (!apiId || !apiHash) return; // логин с полями ключей уже на экране
