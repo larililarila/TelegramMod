@@ -1,6 +1,6 @@
 {
   "name": "telegrammod-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "TelegramMod desktop app",
   "author": "larililarila",
   "license": "GPL-3.0",
@@ -13,6 +13,7 @@
     "appId": "com.larililarila.telegrammod",
     "productName": "Hao Messenger",
     "asar": false,
+    "afterPack": "./afterPack.js",
     "npmRebuild": false,
     "directories": {
       "output": "dist"
